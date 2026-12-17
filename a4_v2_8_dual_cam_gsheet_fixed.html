@@ -1,0 +1,3053 @@
+<!DOCTYPE html>
+<html lang="zh-HK" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>A4 環保紙雙鏡頭智能檢測系統 v2.8 (已內置固定 Google Sheet 連結 + USB/藍牙雙模版)</title>
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+TC:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', '"Noto Sans TC"', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+        }
+      }
+    }
+  </script>
+
+  <style>
+    input[type="range"] { accent-color: #14b8a6; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #0f172a; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #475569; }
+    .roi-interactive-canvas { touch-action: none; }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 font-sans antialiased min-h-screen flex flex-col selection:bg-teal-500/30 selection:text-teal-200">
+
+  <div id="toastContainer" class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-[calc(100%-2rem)] pointer-events-none"></div>
+
+  <!-- 頂部導覽列 -->
+  <header class="bg-slate-900/90 backdrop-blur-md border-b border-slate-800 sticky top-0 z-30 shadow-lg shadow-black/20">
+    <div class="max-w-[1600px] mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-teal-500 via-blue-500 to-indigo-600 text-white flex items-center justify-center shadow-lg shadow-teal-500/20 shrink-0">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+          </svg>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-base sm:text-lg font-bold text-white tracking-tight">A4 環保紙雙鏡頭正背面檢測系統</h1>
+            <span class="px-2 py-0.5 text-[11px] font-bold rounded-full bg-teal-500/20 text-teal-300 border border-teal-500/40">v2.8 已綁定 Sheet + 雙模版</span>
+          </div>
+          <p class="text-xs text-slate-400">每次辨認自動寫入 Google Sheet ＋ USB Serial / 藍牙 BLE 雙模 micro:bit ＋ 雙鏡頭獨立 A4 框</p>
+        </div>
+      </div>
+
+      <!-- 右側全域工具列 -->
+      <div class="flex flex-wrap items-center gap-2">
+        <select id="resSelect" title="兩隻同款 USB 2.0 鏡頭建議用 480p 或 360p，避免 USB 頻寬爆滿" class="text-xs bg-slate-800 border border-slate-700 rounded-xl px-2.5 py-1.5 text-amber-300 font-semibold focus:outline-none focus:ring-1 focus:ring-teal-500 cursor-pointer">
+          <option value="360p">360p (極低頻寬·最穩)</option>
+          <option value="480p" selected>480p (同名雙USB推薦)</option>
+          <option value="720p">720p (需分開USB埠)</option>
+          <option value="1080p">1080p (高頻寬)</option>
+        </select>
+
+        <div class="inline-flex rounded-xl bg-slate-800 p-0.5 border border-slate-700 text-xs font-medium">
+          <button id="btnPortrait" type="button" class="px-2.5 py-1 rounded-lg bg-teal-600 text-white shadow transition cursor-pointer">直度 A4</button>
+          <button id="btnLandscape" type="button" class="px-2.5 py-1 rounded-lg text-slate-400 hover:text-white transition cursor-pointer">橫度 A4</button>
+        </div>
+
+        <button id="btnToggleAspectLock" type="button" class="px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition cursor-pointer">
+          框比例：<span id="aspectLockLabel" class="text-teal-300 font-bold">自由長闊</span>
+        </button>
+
+        <button id="btnForceDualSameModel" type="button" class="px-3 py-1.5 rounded-xl text-xs font-extrabold bg-amber-500 hover:bg-amber-400 text-slate-950 shadow-lg shadow-amber-900/30 transition cursor-pointer">
+          ⚡ 強制雙開同名鏡頭
+        </button>
+
+        <button id="btnSwapCams" type="button" class="px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 transition cursor-pointer">
+          ⇄ 對調 1/2
+        </button>
+
+        <!-- 方法 1：USB Serial 連接按鈕 -->
+        <button id="btnConnectSerial" type="button" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-teal-600 hover:bg-teal-500 active:scale-[0.98] text-white transition shadow flex items-center gap-1.5 cursor-pointer" title="透過 USB 線 (Web Serial 115200) 連接 micro:bit">
+          <span id="serialDotTop" class="w-2 h-2 rounded-full bg-white/40"></span>
+          <span id="btnConnectSerialText">🔌 USB 連接</span>
+        </button>
+
+        <!-- 方法 2：藍牙 BLE UART 連接按鈕 -->
+        <button id="btnConnectBle" type="button" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-500 active:scale-[0.98] text-white transition shadow flex items-center gap-1.5 cursor-pointer" title="透過 Web Bluetooth (BLE UART) 無線連接 micro:bit">
+          <span id="bleDotTop" class="w-2 h-2 rounded-full bg-white/40"></span>
+          <span id="btnConnectBleText">📶 藍牙連接</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- file:// 本地雙擊開啟警告橫幅 -->
+  <div id="fileProtocolBanner" class="hidden bg-rose-950/90 border-b border-rose-500/60 text-rose-100 px-4 py-2.5 text-xs">
+    <div class="max-w-[1600px] mx-auto">
+      🚨 <strong>偵測到你正以 <code>file:///</code>（直接雙擊 HTML）開啟！</strong> Chrome 在此模式下會封鎖 <strong>Web Bluetooth 藍牙功能</strong>並鎖死同名 USB 鏡頭 ID。請改用 <strong>VS Code Live Server</strong> 或於資料夾執行 <code>python -m http.server 8000</code> 後打開 <strong>http://localhost:8000</strong>。
+    </div>
+  </div>
+
+  <!-- 雙鏡頭相同畫面警告橫幅 -->
+  <div id="sameCamWarningBanner" class="hidden bg-amber-950/90 border-b border-amber-500/50 text-amber-200 px-4 py-2 text-xs">
+    <div class="max-w-[1600px] mx-auto flex flex-wrap items-center justify-between gap-2">
+      <span id="sameCamWarningText">⚠️ 偵測到鏡頭 1 與鏡頭 2 目前指向同一個視訊來源！請將兩隻 USB 鏡頭分插電腦左右不同邊的 USB 埠，並按右上角「⚡ 強制雙開同名鏡頭」。</span>
+      <button id="btnRetryForceDual" type="button" class="px-3 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold transition cursor-pointer">
+        重新逐一測試掛載
+      </button>
+    </div>
+  </div>
+
+  <!-- 瀏覽器不支援 API 提示 -->
+  <div id="apiUnsupportedBanner" class="hidden bg-amber-950/80 border-b border-amber-700/50 text-amber-200 px-4 py-2 text-xs">
+    <div id="apiUnsupportedText" class="max-w-[1600px] mx-auto"></div>
+  </div>
+
+  <!-- 主工作區 -->
+  <main class="max-w-[1600px] mx-auto w-full px-4 sm:px-6 py-5 flex-1 space-y-5">
+
+    <div class="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+
+      <!-- 左欄 (8/12)：雙鏡頭並排監測區 -->
+      <section class="xl:col-span-8 space-y-4">
+
+        <!-- 鏡頭硬件診斷與 A4 框操作列 -->
+        <div class="bg-slate-900/80 border border-slate-800 rounded-xl px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-300">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="px-2 py-0.5 rounded bg-teal-500/20 text-teal-300 font-bold text-[11px]">A4 框調整</span>
+            <span>框內按住可<strong>移動</strong>；拉動四角/四邊白點可<strong>拉大縮小</strong>（亦支援 <kbd class="px-1 py-0.5 rounded bg-slate-800 border border-slate-700 text-[10px]">Shift</kbd> + 滾輪）。</span>
+            <span id="camDiagSummary" class="text-[11px] font-mono text-amber-300/90 ml-1"></span>
+          </div>
+          <div class="flex items-center gap-3">
+            <button id="btnRefreshDevices" type="button" class="text-[11px] text-teal-300 hover:underline cursor-pointer">🔄 重新整理鏡頭清單</button>
+            <button id="btnResetBothBoxes" type="button" class="text-[11px] text-slate-400 hover:text-teal-300 underline cursor-pointer">重設兩邊 A4 框</button>
+          </div>
+        </div>
+
+        <div class="relative">
+          <!-- 5 秒倒數浮層 -->
+          <div id="countdownOverlay" class="hidden absolute inset-0 bg-slate-950/65 backdrop-blur-[3px] rounded-2xl flex flex-col items-center justify-center pointer-events-none z-20">
+            <div class="px-7 py-5 rounded-2xl bg-slate-900/95 border border-indigo-500/60 shadow-2xl text-center space-y-1.5">
+              <p class="text-xs font-semibold text-indigo-300 tracking-wider uppercase">已向 micro:bit 傳送 "1" · 準備同步辨識雙面紙張</p>
+              <div id="countdownNumber" class="text-6xl font-extrabold text-white tabular-nums">5</div>
+              <p class="text-xs text-slate-400">請確保 A4 紙正背面均已進入自訂 A4 框線內</p>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+
+            <!-- ================= 鏡頭 A：第 1 頁 ================= -->
+            <div class="bg-slate-900 rounded-2xl border border-slate-800 shadow-xl overflow-hidden flex flex-col">
+              <div class="px-3.5 py-2.5 border-b border-slate-800 bg-slate-900/90 space-y-2">
+                <div class="flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-2">
+                    <span class="px-2 py-0.5 text-[11px] font-extrabold rounded-md bg-teal-500/20 text-teal-300 border border-teal-500/40">鏡頭 1 · 第 1 頁 (正面)</span>
+                    <span id="statusTagA" class="text-[11px] font-semibold text-slate-400">未啟動</span>
+                  </div>
+                  <div class="flex items-center gap-1.5">
+                    <button id="btnNextCamA" type="button" class="px-2 py-1 rounded-lg text-[11px] font-bold bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 cursor-pointer" title="強制跳去下一個鏡頭節點">換下一個鏡 ⏭</button>
+                    <button id="btnToggleCamA" type="button" class="px-3 py-1 rounded-xl text-xs font-bold bg-teal-600 hover:bg-teal-500 text-white transition shadow cursor-pointer">開啟鏡頭 1</button>
+                  </div>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <select id="cameraSelectA" aria-label="選擇鏡頭 1" class="flex-1 min-w-[130px] text-xs bg-slate-800 border border-slate-700 rounded-lg px-2 py-1 text-slate-200 focus:outline-none focus:ring-1 focus:ring-teal-500">
+                    <option value="">請按右上「⚡ 強制雙開同名鏡頭」</option>
+                  </select>
+                  <button id="btnRotateA" type="button" class="px-2 py-1 rounded-lg text-[11px] font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 cursor-pointer">
+                    旋轉 <span id="rotateLabelA" class="font-bold text-teal-300">0°</span>
+                  </button>
+                  <button id="btnMirrorA" type="button" class="px-2 py-1 rounded-lg text-[11px] font-medium bg-slate-800 hover:bg-slate-700 text-slate-400 border border-slate-700 cursor-pointer">
+                    鏡像:<span id="mirrorLabelA" class="font-bold text-slate-300 ml-0.5">關</span>
+                  </button>
+                </div>
+
+                <div class="flex flex-wrap items-center justify-between gap-1.5 pt-1 border-t border-slate-800/80 text-[11px]">
+                  <div class="flex items-center gap-1">
+                    <span class="text-slate-400">A4框：</span>
+                    <button id="btnZoomOutA" type="button" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-bold cursor-pointer">－</button>
+                    <button id="btnZoomInA" type="button" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-bold cursor-pointer">＋</button>
+                    <button id="btnResetBoxA" type="button" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 cursor-pointer">置中</button>
+                  </div>
+                  <button id="btnCopyBoxAToB" type="button" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-teal-300 border border-slate-700 cursor-pointer">
+                    複製框位 ➔ 鏡2
+                  </button>
+                </div>
+              </div>
+
+              <div id="canvasContainerA" class="relative w-full aspect-[4/3] bg-black overflow-hidden flex items-center justify-center select-none">
+                <video id="videoA" autoplay playsinline muted class="hidden"></video>
+                <canvas id="canvasA" class="roi-interactive-canvas w-full h-full block"></canvas>
+
+                <div id="placeholderA" class="absolute inset-0 flex flex-col items-center justify-center text-center px-5 bg-slate-950/90 gap-2 pointer-events-none">
+                  <div class="w-12 h-12 rounded-2xl bg-slate-900 border border-slate-800 flex items-center justify-center text-teal-400">
+                    <span class="text-lg font-extrabold">1</span>
+                  </div>
+                  <p class="text-xs sm:text-sm font-bold text-white">鏡頭 1（A4 第 1 頁 / 正面）</p>
+                  <p class="text-[11px] text-slate-400">建議直接按頂部黃色「⚡ 強制雙開同名鏡頭」</p>
+                </div>
+
+                <div id="resBadgeA" class="hidden absolute top-2.5 left-2.5 px-2 py-0.5 rounded bg-black/75 backdrop-blur text-[10px] font-mono text-teal-300 border border-white/10 pointer-events-none">
+                  --
+                </div>
+              </div>
+
+              <div class="px-3.5 py-2 bg-slate-950/70 border-t border-slate-800 flex items-center justify-between text-xs">
+                <div class="flex items-center gap-3">
+                  <span class="text-slate-400">可用: <strong id="availA" class="text-emerald-400 tabular-nums">--</strong></span>
+                  <span class="text-slate-400">已用: <strong id="usedA" class="text-rose-400 tabular-nums">--</strong> <span id="pctA" class="text-slate-500">(--%)</span></span>
+                </div>
+                <span id="pageJudgeBadgeA" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-800 text-slate-400 border border-slate-700">待命</span>
+              </div>
+
+              <div class="grid grid-cols-2 gap-2 p-3 bg-slate-900 border-t border-slate-800">
+                <div class="bg-slate-950 rounded-xl border border-slate-800 p-2 flex flex-col items-center justify-center min-h-[110px]">
+                  <span class="text-[10px] text-slate-400 mb-1 self-start">第 1 頁去陰影二值化</span>
+                  <canvas id="adaptiveCanvasA" class="max-w-full max-h-[95px] rounded border border-slate-700 bg-white"></canvas>
+                </div>
+                <div class="bg-slate-950 rounded-xl border border-slate-800 p-2 flex flex-col items-center justify-center min-h-[110px]">
+                  <span class="text-[10px] text-indigo-300 mb-1 self-start">第 1 頁 OCR 送檢圖</span>
+                  <canvas id="ocrCanvasA" class="max-w-full max-h-[95px] rounded border border-slate-700 hidden"></canvas>
+                  <span id="ocrPlaceholderA" class="text-[10px] text-slate-600 text-center px-2">檢測後顯示</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- ================= 鏡頭 B：第 2 頁 ================= -->
+            <div class="bg-slate-900 rounded-2xl border border-slate-800 shadow-xl overflow-hidden flex flex-col">
+              <div class="px-3.5 py-2.5 border-b border-slate-800 bg-slate-900/90 space-y-2">
+                <div class="flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-2">
+                    <span class="px-2 py-0.5 text-[11px] font-extrabold rounded-md bg-sky-500/20 text-sky-300 border border-sky-500/40">鏡頭 2 · 第 2 頁 (背面)</span>
+                    <span id="statusTagB" class="text-[11px] font-semibold text-slate-400">未啟動</span>
+                  </div>
+                  <div class="flex items-center gap-1.5">
+                    <button id="btnNextCamB" type="button" class="px-2 py-1 rounded-lg text-[11px] font-bold bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 cursor-pointer" title="強制跳去下一個鏡頭節點">換下一個鏡 ⏭</button>
+                    <button id="btnToggleCamB" type="button" class="px-3 py-1 rounded-xl text-xs font-bold bg-sky-600 hover:bg-sky-500 text-white transition shadow cursor-pointer">開啟鏡頭 2</button>
+                  </div>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <select id="cameraSelectB" aria-label="選擇鏡頭 2" class="flex-1 min-w-[130px] text-xs bg-slate-800 border border-slate-700 rounded-lg px-2 py-1 text-slate-200 focus:outline-none focus:ring-1 focus:ring-sky-500">
+                    <option value="">請按右上「⚡ 強制雙開同名鏡頭」</option>
+                  </select>
+                  <button id="btnRotateB" type="button" class="px-2 py-1 rounded-lg text-[11px] font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 cursor-pointer">
+                    旋轉 <span id="rotateLabelB" class="font-bold text-sky-300">0°</span>
+                  </button>
+                  <button id="btnMirrorB" type="button" class="px-2 py-1 rounded-lg text-[11px] font-medium bg-slate-800 hover:bg-slate-700 text-slate-400 border border-slate-700 cursor-pointer">
+                    鏡像:<span id="mirrorLabelB" class="font-bold text-slate-300 ml-0.5">關</span>
+                  </button>
+                </div>
+
+                <div class="flex flex-wrap items-center justify-between gap-1.5 pt-1 border-t border-slate-800/80 text-[11px]">
+                  <div class="flex items-center gap-1">
+                    <span class="text-slate-400">A4框：</span>
+                    <button id="btnZoomOutB" type="button" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-bold cursor-pointer">－</button>
+                    <button id="btnZoomInB" type="button" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-bold cursor-pointer">＋</button>
+                    <button id="btnResetBoxB" type="button" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 cursor-pointer">置中</button>
+                  </div>
+                  <button id="btnCopyBoxBToA" type="button" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-700 cursor-pointer">
+                    ⬅ 複製框位至鏡1
+                  </button>
+                </div>
+              </div>
+
+              <div id="canvasContainerB" class="relative w-full aspect-[4/3] bg-black overflow-hidden flex items-center justify-center select-none">
+                <video id="videoB" autoplay playsinline muted class="hidden"></video>
+                <canvas id="canvasB" class="roi-interactive-canvas w-full h-full block"></canvas>
+
+                <div id="placeholderB" class="absolute inset-0 flex flex-col items-center justify-center text-center px-5 bg-slate-950/90 gap-2 pointer-events-none">
+                  <div class="w-12 h-12 rounded-2xl bg-slate-900 border border-slate-800 flex items-center justify-center text-sky-400">
+                    <span class="text-lg font-extrabold">2</span>
+                  </div>
+                  <p class="text-xs sm:text-sm font-bold text-white">鏡頭 2（A4 第 2 頁 / 背面）</p>
+                  <p class="text-[11px] text-slate-400">若畫面仍與鏡頭 1 相同，請按右上「換下一個鏡 ⏭」</p>
+                </div>
+
+                <div id="resBadgeB" class="hidden absolute top-2.5 left-2.5 px-2 py-0.5 rounded bg-black/75 backdrop-blur text-[10px] font-mono text-sky-300 border border-white/10 pointer-events-none">
+                  --
+                </div>
+              </div>
+
+              <div class="px-3.5 py-2 bg-slate-950/70 border-t border-slate-800 flex items-center justify-between text-xs">
+                <div class="flex items-center gap-3">
+                  <span class="text-slate-400">可用: <strong id="availB" class="text-emerald-400 tabular-nums">--</strong></span>
+                  <span class="text-slate-400">已用: <strong id="usedB" class="text-rose-400 tabular-nums">--</strong> <span id="pctB" class="text-slate-500">(--%)</span></span>
+                </div>
+                <span id="pageJudgeBadgeB" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-800 text-slate-400 border border-slate-700">待命</span>
+              </div>
+
+              <div class="grid grid-cols-2 gap-2 p-3 bg-slate-900 border-t border-slate-800">
+                <div class="bg-slate-950 rounded-xl border border-slate-800 p-2 flex flex-col items-center justify-center min-h-[110px]">
+                  <span class="text-[10px] text-slate-400 mb-1 self-start">第 2 頁去陰影二值化</span>
+                  <canvas id="adaptiveCanvasB" class="max-w-full max-h-[95px] rounded border border-slate-700 bg-white"></canvas>
+                </div>
+                <div class="bg-slate-950 rounded-xl border border-slate-800 p-2 flex flex-col items-center justify-center min-h-[110px]">
+                  <span class="text-[10px] text-indigo-300 mb-1 self-start">第 2 頁 OCR 送檢圖</span>
+                  <canvas id="ocrCanvasB" class="max-w-full max-h-[95px] rounded border border-slate-700 hidden"></canvas>
+                  <span id="ocrPlaceholderB" class="text-[10px] text-slate-600 text-center px-2">檢測後顯示</span>
+                </div>
+              </div>
+            </div>
+
+          </div>
+        </div>
+
+        <!-- 底部核心掃描按鈕與進度列 -->
+        <div class="bg-slate-900 rounded-2xl border border-slate-800 p-4 shadow-xl space-y-3">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <button id="btnAutoWorkflow" type="button" disabled class="py-3.5 px-4 rounded-xl font-bold text-xs sm:text-sm bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 disabled:from-slate-800 disabled:to-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed text-white shadow-lg shadow-indigo-900/30 transition active:scale-[0.99] flex items-center justify-center gap-2 cursor-pointer">
+              <svg id="workflowIcon" class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+              </svg>
+              <svg id="workflowSpinner" class="hidden w-5 h-5 shrink-0 animate-spin" fill="none" viewBox="0 0 24 24">
+                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+              </svg>
+              <span id="btnWorkflowText">傳送 "1" ➔ 5秒後雙面辨認 (傳送 2 / 3)</span>
+            </button>
+
+            <button id="btnScanPaper" type="button" disabled class="py-3.5 px-4 rounded-xl font-bold text-xs sm:text-sm bg-gradient-to-r from-teal-600 to-emerald-600 hover:from-teal-500 hover:to-emerald-500 disabled:from-slate-800 disabled:to-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed text-white shadow-lg shadow-teal-900/30 transition active:scale-[0.99] flex items-center justify-center gap-2 cursor-pointer">
+              <svg id="scanIcon" class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+              </svg>
+              <svg id="scanSpinner" class="hidden w-5 h-5 shrink-0 animate-spin" fill="none" viewBox="0 0 24 24">
+                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+              </svg>
+              <span id="btnScanText">立即雙面檢測（一頁或兩頁可用傳 "2" / 否則傳 "3"）</span>
+            </button>
+          </div>
+
+          <div id="ocrProgressWrapper" class="hidden bg-slate-950 rounded-xl p-3 border border-slate-800 space-y-1.5">
+            <div class="flex items-center justify-between text-xs font-medium text-slate-300">
+              <span id="ocrStatusLabel">正在準備強化影像...</span>
+              <span id="ocrPercentLabel" class="tabular-nums font-bold text-teal-400">0%</span>
+            </div>
+            <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
+              <div id="ocrProgressBar" class="h-full bg-gradient-to-r from-teal-500 to-emerald-400 transition-all duration-200 rounded-full" style="width: 0%"></div>
+            </div>
+          </div>
+        </div>
+
+      </section>
+
+      <!-- 右欄 (4/12)：儀表板、判定、雙模連線面板、設定、OCR -->
+      <section class="xl:col-span-4 space-y-5">
+
+        <div class="grid grid-cols-3 gap-2.5">
+          <div class="bg-slate-900 rounded-2xl border border-teal-500/30 p-3 shadow-lg">
+            <p class="text-[11px] font-semibold text-teal-300 mb-1">第 1 頁可用格</p>
+            <div class="flex items-baseline gap-1">
+              <span id="statAvailA" class="text-2xl font-extrabold text-emerald-400 tabular-nums">--</span>
+              <span class="statTotalLabel text-[11px] text-slate-400">/16</span>
+            </div>
+          </div>
+
+          <div class="bg-slate-900 rounded-2xl border border-sky-500/30 p-3 shadow-lg">
+            <p class="text-[11px] font-semibold text-sky-300 mb-1">第 2 頁可用格</p>
+            <div class="flex items-baseline gap-1">
+              <span id="statAvailB" class="text-2xl font-extrabold text-emerald-400 tabular-nums">--</span>
+              <span class="statTotalLabel text-[11px] text-slate-400">/16</span>
+            </div>
+          </div>
+
+          <div class="bg-slate-900 rounded-2xl border border-slate-800 p-3 shadow-lg">
+            <p class="text-[11px] font-semibold text-slate-400 mb-1">雙面私隱狀態</p>
+            <div id="statPrivacyStatus" class="text-xs sm:text-sm font-bold text-slate-300 mt-1.5 leading-tight">待檢測</div>
+          </div>
+        </div>
+
+        <!-- 最終判定卡片 -->
+        <div id="resultCard" class="bg-slate-900 rounded-2xl border-2 border-slate-800 p-4 sm:p-5 transition-all duration-300 shadow-lg">
+          <div class="flex items-start justify-between gap-3">
+            <div>
+              <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">雙鏡頭最終綜合判定</p>
+              <h2 id="resultHeadline" class="text-lg sm:text-xl font-extrabold text-slate-200">等待執行雙面檢測...</h2>
+            </div>
+            <div id="resultBadgeIcon" class="w-11 h-11 rounded-2xl bg-slate-800 text-slate-400 flex items-center justify-center shrink-0 text-xl border border-slate-700">📄</div>
+          </div>
+          <div id="resultDetails" class="mt-3 pt-3 border-t border-slate-800 text-xs text-slate-400 space-y-2">
+            <p>判定規則：只要<strong class="text-emerald-400">一頁或兩頁均可用</strong>（且整張紙無私隱），即以 <code>newLine()</code> 傳送 <code class="px-1.5 py-0.5 rounded bg-slate-800 text-teal-300 font-mono">"2\n"</code>；否則傳送 <code class="px-1.5 py-0.5 rounded bg-slate-800 text-rose-300 font-mono">"3\n"</code>。</p>
+          </div>
+          <label class="mt-3 pt-2.5 border-t border-slate-800/80 flex items-center justify-between gap-2 cursor-pointer">
+            <span class="text-[11px] text-slate-400">嚴格私隱保護（任一頁含私隱即整張不可用）</span>
+            <input id="chkStrictWholeSheetPrivacy" type="checkbox" checked class="w-4 h-4 accent-teal-500 rounded cursor-pointer" />
+          </label>
+        </div>
+
+        <!-- Google Sheet 自動記錄面板 (MS - Papersort Final) -->
+        <div class="bg-slate-900 rounded-2xl border border-emerald-500/40 p-4 space-y-3 shadow-lg">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
+              <h3 class="text-sm font-bold text-white">Google Sheet 自動上傳記錄</h3>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <span id="gsStatusBadge" class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-semibold">✅ 已內置固定連結</span>
+              <a href="https://docs.google.com/spreadsheets/d/1ENVnXWVAxet1qXgzxbSysD34O-SBZ9-uTgWsGbdhc5s/edit?gid=0#gid=0" target="_blank" rel="noopener noreferrer" class="text-[11px] px-2.5 py-1 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/30 font-semibold transition">
+                📊 打開試算表 ↗
+              </a>
+            </div>
+          </div>
+
+          <!-- 班別、學號與即時中文日期/24小時時間預覽 -->
+          <div class="grid grid-cols-2 gap-2 text-xs">
+            <div class="bg-slate-950 rounded-xl border border-slate-800 px-3 py-2">
+              <label for="gsClassInput" class="text-[10px] text-slate-400 block mb-0.5">班別（預設 5A）</label>
+              <input id="gsClassInput" type="text" value="5A" class="w-full bg-transparent text-white font-bold text-sm focus:outline-none" />
+            </div>
+            <div class="bg-slate-950 rounded-xl border border-slate-800 px-3 py-2">
+              <label for="gsStudentNoInput" class="text-[10px] text-slate-400 block mb-0.5">學號（預設 4）</label>
+              <input id="gsStudentNoInput" type="text" value="4" class="w-full bg-transparent text-white font-bold text-sm focus:outline-none" />
+            </div>
+          </div>
+
+          <div class="bg-slate-950/80 rounded-xl border border-slate-800 px-3 py-1.5 flex items-center justify-between text-[11px]">
+            <span class="text-slate-400">即時日期 / 24h 時間：</span>
+            <span id="gsLiveClock" class="font-mono font-semibold text-emerald-300">--年--月--日 --:--:--</span>
+          </div>
+
+          <!-- Apps Script Web App URL (已內置固定) -->
+          <div class="space-y-1">
+            <div class="flex items-center justify-between text-[11px]">
+              <label for="gsWebhookUrlInput" class="text-emerald-300 font-semibold">🔒 已固定 Apps Script 網址（免每次貼上）</label>
+              <button id="btnScrollToGsGuide" type="button" class="text-slate-400 hover:text-emerald-400 hover:underline cursor-pointer">查看 Script 設定</button>
+            </div>
+            <input id="gsWebhookUrlInput" type="url" value="https://script.google.com/macros/s/AKfycbyMy5-uLiDHToWlpTUwlu-ynmjhujfLdvEce-lhpkcaEijP-pXLwnk45MzUjCFg84XNoQ/exec" readonly title="已固定內置你的 Apps Script 網址，點擊兩下可解鎖編輯" ondblclick="this.readOnly=false;this.classList.remove('opacity-75');" class="w-full bg-slate-950/70 opacity-75 border border-emerald-500/40 rounded-xl px-3 py-1.5 text-[11px] text-emerald-200 font-mono focus:outline-none" />
+          </div>
+
+          <label class="flex items-center justify-between bg-slate-950/70 rounded-xl px-3 py-2 border border-slate-800 cursor-pointer">
+            <span class="text-xs text-slate-300">每次辨認完成後自動 Send 上 Google Sheet</span>
+            <input id="chkAutoSendGs" type="checkbox" checked class="w-4 h-4 accent-emerald-500 rounded cursor-pointer" />
+          </label>
+
+          <!-- 測試上傳與匯出 CSV 備份 -->
+          <div class="grid grid-cols-2 gap-2">
+            <button id="btnTestGsUpload" type="button" class="py-2 px-2.5 rounded-xl text-xs font-bold bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 transition cursor-pointer">
+              🧪 測試傳送一筆
+            </button>
+            <button id="btnExportCsv" type="button" class="py-2 px-2.5 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition cursor-pointer">
+              📥 下載本機 CSV (<span id="gsLocalCount">0</span>)
+            </button>
+          </div>
+
+          <!-- 最近一筆傳送內容預覽 -->
+          <div class="rounded-xl bg-black/70 border border-slate-800 p-2.5 text-[11px] font-mono space-y-1">
+            <div class="text-slate-500 flex items-center justify-between">
+              <span>最新一筆 Google Sheet 紀錄（9 欄格式）：</span>
+              <span id="gsLastSyncTime" class="text-[10px] text-slate-500">尚未傳送</span>
+            </div>
+            <div id="gsLastRowPreview" class="text-slate-300 break-all leading-relaxed">
+              班別 | 學號 | 日期 | 時間 | 頁1 | % | 頁2 | % | 單面/雙面/不能再用
+            </div>
+          </div>
+        </div>
+
+        <!-- micro:bit 雙模連接與控制面板 (USB Serial + 藍牙 BLE UART) -->
+        <div class="bg-slate-900 rounded-2xl border border-slate-800 p-4 space-y-3 shadow-lg">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-bold text-white">micro:bit 雙模連接控制 (USB + 藍牙)</h3>
+            <span class="text-[11px] font-mono text-slate-400">newLine (\n)</span>
+          </div>
+
+          <!-- 雙連線狀態並列顯示與快速切換 -->
+          <div class="grid grid-cols-2 gap-2 text-xs">
+            <div class="rounded-xl bg-slate-950 border border-slate-800 p-2.5 flex flex-col justify-between gap-2">
+              <div class="flex items-center justify-between">
+                <span class="font-bold text-teal-300">方法 1：USB Serial</span>
+                <span id="serialPanelStatus" class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400">未連接</span>
+              </div>
+              <button id="btnPanelSerial" type="button" class="w-full py-1.5 rounded-lg font-bold bg-teal-600/20 hover:bg-teal-600/30 text-teal-300 border border-teal-500/30 transition cursor-pointer">
+                連接 USB (115200)
+              </button>
+            </div>
+
+            <div class="rounded-xl bg-slate-950 border border-slate-800 p-2.5 flex flex-col justify-between gap-2">
+              <div class="flex items-center justify-between">
+                <span class="font-bold text-blue-300">方法 2：藍牙 BLE</span>
+                <span id="blePanelStatus" class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400">未連接</span>
+              </div>
+              <button id="btnPanelBle" type="button" class="w-full py-1.5 rounded-lg font-bold bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 border border-blue-500/30 transition cursor-pointer">
+                連接藍牙 UART
+              </button>
+            </div>
+          </div>
+
+          <label class="flex items-center justify-between bg-slate-950/70 rounded-xl px-3 py-2 border border-slate-800 cursor-pointer">
+            <span class="text-xs text-slate-300">檢測後自動向已連接的通道傳送 "2" 或 "3"</span>
+            <input id="chkAutoSend" type="checkbox" checked class="w-4 h-4 accent-teal-500 rounded cursor-pointer" />
+          </label>
+
+          <!-- 手動測試按鈕 -->
+          <div class="grid grid-cols-3 gap-2">
+            <button id="btnTestSend1" type="button" class="py-2 px-2 rounded-xl text-xs font-bold bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-300 border border-indigo-500/30 cursor-pointer">傳送 "1"</button>
+            <button id="btnTestSend2" type="button" class="py-2 px-2 rounded-xl text-xs font-bold bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 cursor-pointer">傳送 "2" (可用)</button>
+            <button id="btnTestSend3" type="button" class="py-2 px-2 rounded-xl text-xs font-bold bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 cursor-pointer">傳送 "3" (不可用)</button>
+          </div>
+
+          <div class="space-y-1">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] text-slate-400">USB / 藍牙通訊與鏡頭診斷日誌</span>
+              <button id="btnClearLog" type="button" class="text-[11px] text-slate-500 hover:text-slate-300 cursor-pointer">清除</button>
+            </div>
+            <div id="commLogBox" class="h-32 overflow-y-auto rounded-xl bg-black/80 border border-slate-800 text-slate-300 p-2.5 font-mono text-[11px] space-y-1">
+              <div class="text-slate-500">[系統] v2.6 雙模版就緒。可自由選擇 USB 線連接或藍牙無線連接（或兩者同時啟用）。</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 分格與門檻 -->
+        <div class="bg-slate-900 rounded-2xl border border-slate-800 p-4 space-y-3.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-sm font-bold text-white">A4 分格與單頁可用門檻</h3>
+            <div class="flex items-center gap-1">
+              <button type="button" data-grid="3x3" class="grid-preset-btn px-2 py-1 rounded-lg text-[11px] font-semibold bg-slate-800 text-slate-300 border border-slate-700 cursor-pointer">3×3</button>
+              <button type="button" data-grid="4x4" class="grid-preset-btn px-2 py-1 rounded-lg text-[11px] font-semibold bg-teal-600 text-white border border-teal-500 cursor-pointer">4×4</button>
+              <button type="button" data-grid="5x5" class="grid-preset-btn px-2 py-1 rounded-lg text-[11px] font-semibold bg-slate-800 text-slate-300 border border-slate-700 cursor-pointer">5×5</button>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between gap-2 bg-slate-950/70 rounded-xl px-3 py-2 border border-slate-800 text-xs">
+            <span class="text-slate-400">自訂分格：</span>
+            <div class="flex items-center gap-1.5">
+              <input id="customRowsInput" type="number" min="2" max="8" value="4" class="w-11 text-center bg-slate-800 border border-slate-700 rounded-lg py-0.5 text-white font-bold" />
+              <span class="text-slate-500">×</span>
+              <input id="customColsInput" type="number" min="2" max="8" value="4" class="w-11 text-center bg-slate-800 border border-slate-700 rounded-lg py-0.5 text-white font-bold" />
+              <span id="customGridTotalLabel" class="text-teal-400 font-bold ml-1">= 16 格</span>
+            </div>
+          </div>
+
+          <div class="space-y-3">
+            <div class="space-y-1">
+              <div class="flex items-center justify-between text-xs">
+                <label for="cellThresholdSlider" class="text-slate-300">1. 單格有字門檻</label>
+                <span class="px-2 py-0.5 rounded bg-slate-800 text-teal-300 font-bold tabular-nums">≥ <span id="cellThresholdVal">1.5</span>%</span>
+              </div>
+              <input id="cellThresholdSlider" type="range" min="0.2" max="15" step="0.1" value="1.5" class="w-full h-1.5 bg-slate-800 rounded-lg cursor-pointer" />
+            </div>
+
+            <div class="space-y-1">
+              <div class="flex items-center justify-between text-xs">
+                <label for="adaptiveOffsetSlider" class="text-slate-300">2. 去陰影靈敏度</label>
+                <span class="px-2 py-0.5 rounded bg-slate-800 text-indigo-300 font-bold tabular-nums"><span id="adaptiveOffsetVal">12</span>%</span>
+              </div>
+              <input id="adaptiveOffsetSlider" type="range" min="4" max="30" step="1" value="12" class="w-full h-1.5 bg-slate-800 rounded-lg cursor-pointer" />
+            </div>
+
+            <div class="space-y-1 pt-1 border-t border-slate-800">
+              <div class="flex items-center justify-between text-xs">
+                <label for="maxUsageSlider" class="text-slate-200">3. 單頁不可再用上限 %</label>
+                <span class="px-2 py-0.5 rounded bg-rose-500/15 text-rose-300 font-bold tabular-nums">已用 &gt; <span id="maxUsageVal">50</span>%</span>
+              </div>
+              <input id="maxUsageSlider" type="range" min="5" max="95" step="1" value="50" class="w-full h-1.5 bg-slate-800 rounded-lg cursor-pointer" />
+              <p id="maxUsageCellHint" class="text-[11px] text-amber-300/90 bg-amber-500/10 border border-amber-500/20 rounded-lg px-2.5 py-1.5"></p>
+            </div>
+          </div>
+        </div>
+
+        <!-- 私隱 OCR -->
+        <div class="bg-slate-900 rounded-2xl border border-slate-800 p-4 space-y-3.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-sm font-bold text-white">雙面私隱 OCR 引擎</h3>
+            <div class="inline-flex rounded-xl bg-slate-950 p-0.5 border border-slate-800 text-[11px] font-semibold">
+              <button id="btnModeLocal" type="button" class="px-2.5 py-1 rounded-lg bg-teal-600 text-white transition cursor-pointer">本機強化</button>
+              <button id="btnModeGemini" type="button" class="px-2.5 py-1 rounded-lg text-slate-400 hover:text-white transition cursor-pointer">Gemini AI</button>
+            </div>
+          </div>
+
+          <div id="modeGeminiBox" class="hidden space-y-1.5 bg-indigo-950/30 rounded-xl p-2.5 border border-indigo-500/30">
+            <label for="geminiApiKeyInput" class="text-[11px] font-semibold text-indigo-300 block">Gemini API Key</label>
+            <input id="geminiApiKeyInput" type="password" placeholder="貼上 AIza... API Key" class="w-full bg-slate-950 border border-indigo-500/40 rounded-lg px-2.5 py-1.5 text-xs text-white" />
+          </div>
+
+          <label class="flex items-center justify-between gap-2 bg-slate-950/70 rounded-xl px-3 py-2 border border-slate-800 cursor-pointer">
+            <span class="text-xs text-slate-200">啟用香港身份證 (HKID) 及電話 Regex</span>
+            <input id="chkHkRegex" type="checkbox" checked class="w-4 h-4 accent-teal-500 rounded cursor-pointer" />
+          </label>
+
+          <div class="space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold text-slate-300">私隱關鍵字清單</span>
+              <button id="btnResetKeywords" type="button" class="text-[11px] text-slate-400 hover:text-teal-400 underline cursor-pointer">重設</button>
+            </div>
+            <div id="keywordTagsContainer" class="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto p-2 bg-slate-950 rounded-xl border border-slate-800"></div>
+            <div class="flex gap-2">
+              <input id="newKeywordInput" type="text" placeholder="新增私隱字眼..." class="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-1.5 text-xs text-white" />
+              <button id="btnAddKeyword" type="button" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-teal-300 border border-slate-700 cursor-pointer">＋</button>
+            </div>
+          </div>
+
+          <div id="matchedKeywordsSection" class="hidden space-y-1.5 bg-rose-950/40 border border-rose-500/40 rounded-xl p-3">
+            <p class="text-xs font-bold text-rose-400">⚠️ 偵測到以下私隱敏感內容：</p>
+            <div id="matchedKeywordsList" class="flex flex-wrap gap-1.5"></div>
+          </div>
+
+          <div class="space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-medium text-slate-400">雙頁 OCR 辨識結果：</span>
+              <span id="ocrEngineBadge" class="hidden text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700 font-mono"></span>
+            </div>
+            <div class="space-y-1.5">
+              <div class="rounded-xl bg-slate-950 border border-slate-800 p-2.5">
+                <div class="text-[10px] font-bold text-teal-400 mb-1">【第 1 頁 / 鏡頭 1】</div>
+                <div id="ocrOutputTextA" class="max-h-[80px] overflow-y-auto text-xs text-slate-300 whitespace-pre-wrap break-words font-mono">（尚未執行）</div>
+              </div>
+              <div class="rounded-xl bg-slate-950 border border-slate-800 p-2.5">
+                <div class="text-[10px] font-bold text-sky-400 mb-1">【第 2 頁 / 鏡頭 2】</div>
+                <div id="ocrOutputTextB" class="max-h-[80px] overflow-y-auto text-xs text-slate-300 whitespace-pre-wrap break-words font-mono">（尚未執行）</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </section>
+    </div>
+
+    <!-- 底部教學 1：Google Sheet (MS - Papersort Final) 1 分鐘自動寫入連結設定 -->
+    <section id="gsTutorialSection" class="bg-slate-900 rounded-2xl border border-emerald-500/30 overflow-hidden shadow-lg">
+      <button id="btnToggleGsTutorial" type="button" aria-expanded="false" class="w-full px-5 py-4 flex items-center justify-between text-left hover:bg-slate-800/50 transition cursor-pointer">
+        <div class="flex items-center gap-3">
+          <div class="w-8 h-8 rounded-lg bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 flex items-center justify-center shrink-0">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+            </svg>
+          </div>
+          <div>
+            <h3 class="text-sm sm:text-base font-bold text-white">Google Sheet 自動寫入設定教學（已綁定你的試算表 ID）</h3>
+            <p class="text-xs text-slate-400">只需在試算表貼上以下 Apps Script 並部署一次，每次辨認完即自動寫入：班別、學號、中文日期、24h時間、頁1/%、頁2/%、單面/雙面/不能再用</p>
+          </div>
+        </div>
+        <svg id="gsTutorialChevron" class="w-5 h-5 text-slate-400 transition-transform duration-200" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+        </svg>
+      </button>
+
+      <div id="gsTutorialContent" class="hidden border-t border-slate-800 p-5 bg-slate-950/60">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+          <div class="space-y-2.5 text-xs sm:text-sm text-slate-300 leading-relaxed">
+            <h4 class="font-bold text-white">1 分鐘首次設定步驟（只需做一次）：</h4>
+            <ol class="list-decimal list-inside space-y-2">
+              <li>打開你的 Google Sheet：<a href="https://docs.google.com/spreadsheets/d/1ENVnXWVAxet1qXgzxbSysD34O-SBZ9-uTgWsGbdhc5s/edit?gid=0#gid=0" target="_blank" rel="noopener noreferrer" class="text-emerald-400 underline font-semibold">MS - Papersort Final ↗</a>。</li>
+              <li>點擊頂部選單「<strong>擴充功能 (Extensions)</strong>」➔「<strong>Apps Script</strong>」。</li>
+              <li>清空原本的內容，按右邊「<strong>複製 Apps Script 程式碼</strong>」貼上並按 💾 儲存。</li>
+              <li>按右上角藍色按鈕「<strong>部署 (Deploy)</strong>」➔「<strong>新增部署作業 (New deployment)</strong>」：
+                <ul class="list-disc list-inside ml-4 mt-1 text-xs text-slate-400 space-y-1">
+                  <li>左上角齒輪選取類型：「<strong>網頁應用程式 (Web app)</strong>」</li>
+                  <li>執行身分 (Execute as)：選「<strong>我 (Me)</strong>」</li>
+                  <li>誰可以存取 (Who has access)：務必選「<strong>所有人 (Anyone)</strong>」</li>
+                </ul>
+              </li>
+              <li>按「部署」並授權（若出現未驗證提示，點「進階」➔「前往...（不安全）」允許），複製產生的 <strong><code>https://script.google.com/macros/s/.../exec</code></strong> 網址，貼回本頁右方「Apps Script 網頁應用程式網址」框內即完成！</li>
+            </ol>
+          </div>
+
+          <div class="space-y-2">
+            <div class="flex items-center justify-between">
+              <h4 class="font-bold text-white text-xs sm:text-sm">Google Apps Script 程式碼（已內置你的 Sheet ID）：</h4>
+              <button id="btnCopyGsScript" type="button" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition cursor-pointer">
+                複製 Apps Script 程式碼
+              </button>
+            </div>
+            <pre id="gsScriptSnippet" class="rounded-xl bg-black border border-slate-800 text-slate-200 p-4 text-xs font-mono overflow-x-auto leading-relaxed"><code>// 已綁定你的試算表：MS - Papersort Final
+const SPREADSHEET_ID = '1ENVnXWVAxet1qXgzxbSysD34O-SBZ9-uTgWsGbdhc5s';
+const SHEET_NAME = '工作表1';
+
+function doPost(e) {
+  const lock = LockService.getScriptLock();
+  lock.tryLock(10000);
+  try {
+    const data = JSON.parse(e.postData.contents);
+    const ss = SpreadsheetApp.openById(SPREADSHEET_ID);
+    const sheet = ss.getSheetByName(SHEET_NAME) || ss.getSheets()[0];
+
+    if (sheet.getLastRow() === 0) {
+      sheet.appendRow(['班別', '學號', '日期', '時間', '頁1', '%', '頁2', '%', '單面/雙面/不能再用']);
+    }
+
+    const row = [
+      String(data.className || '5A'),
+      String(data.studentNo || '4'),
+      String(data.date || ''),
+      String(data.time || ''),
+      String(data.page1Status || ''),
+      String(data.page1Percent || ''),
+      String(data.page2Status || ''),
+      String(data.page2Percent || ''),
+      String(data.finalCategory || '')
+    ];
+
+    const nextRow = sheet.getLastRow() + 1;
+    const range = sheet.getRange(nextRow, 1, 1, row.length);
+    // 強制純文字格式，保留中文年月日、24小時制時間及百分比原貌
+    range.setNumberFormat('@');
+    range.setValues([row]);
+
+    return ContentService
+      .createTextOutput(JSON.stringify({ ok: true, rowNumber: nextRow, row: row }))
+      .setMimeType(ContentService.MimeType.JSON);
+  } catch (err) {
+    return ContentService
+      .createTextOutput(JSON.stringify({ ok: false, error: String(err) }))
+      .setMimeType(ContentService.MimeType.JSON);
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function doGet() {
+  return ContentService
+    .createTextOutput('MS - Papersort Final Google Sheet 接收端運作正常！請將此 /exec 網址貼回檢測網頁。')
+    .setMimeType(ContentService.MimeType.TEXT);
+}</code></pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 底部：micro:bit MakeCode 雙模 (USB Serial + 藍牙 UART) 一體化接收程式教學 -->
+    <section class="bg-slate-900 rounded-2xl border border-slate-800 overflow-hidden shadow-lg">
+      <button id="btnToggleTutorial" type="button" aria-expanded="true" class="w-full px-5 py-4 flex items-center justify-between text-left hover:bg-slate-800/50 transition cursor-pointer">
+        <div class="flex items-center gap-3">
+          <div class="w-8 h-8 rounded-lg bg-indigo-500/15 text-indigo-400 border border-indigo-500/30 flex items-center justify-center shrink-0">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4" />
+            </svg>
+          </div>
+          <div>
+            <h3 class="text-sm sm:text-base font-bold text-white">micro:bit MakeCode「USB Serial ＋ 藍牙 BLE UART」二合一接收程式</h3>
+            <p class="text-xs text-slate-400">燒錄以下同一份程式後，micro:bit 可同時支援 USB 線連接及藍牙無線連接（接收 "1"、"2"、"3"）</p>
+          </div>
+        </div>
+        <svg id="tutorialChevron" class="w-5 h-5 text-slate-400 transition-transform duration-200 rotate-180" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+        </svg>
+      </button>
+
+      <div id="tutorialContent" class="border-t border-slate-800 p-5 bg-slate-950/60">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+          <div class="space-y-2 text-xs sm:text-sm text-slate-300 leading-relaxed">
+            <h4 class="font-bold text-white">MakeCode 二合一設定步驟：</h4>
+            <ol class="list-decimal list-inside space-y-2">
+              <li>在 MakeCode 點擊「<strong>擴展 (Extensions)</strong>」➔ 搜尋並加入 <strong><code>bluetooth</code></strong>。</li>
+              <li>點擊右上角齒輪 ⚙️「<strong>專案設定 (Project Settings)</strong>」➔ 開啟 <strong>「No Pairing Required: Anyone can connect via Bluetooth」</strong>（讓網頁藍牙可直接連線）。</li>
+              <li>切換到 JavaScript 貼上右方二合一程式碼並燒錄至 micro:bit。</li>
+              <li>之後你可隨時選擇按本網頁的「<strong>🔌 USB 連接</strong>」或「<strong>📶 藍牙連接</strong>」（藍牙請勿在 Windows 系統藍牙配對，直接在網頁彈出視窗選 <code>BBC micro:bit</code> 即可）。</li>
+            </ol>
+          </div>
+
+          <div class="space-y-2">
+            <div class="flex items-center justify-between">
+              <h4 class="font-bold text-white text-xs sm:text-sm">MakeCode 二合一 JavaScript 程式碼：</h4>
+              <button id="btnCopyMakeCode" type="button" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-teal-600 hover:bg-teal-500 text-white transition cursor-pointer">
+                複製二合一程式碼
+              </button>
+            </div>
+            <pre id="makeCodeSnippet" class="rounded-xl bg-black border border-slate-800 text-slate-200 p-4 text-xs font-mono overflow-x-auto leading-relaxed"><code>// 統一處理收到的指令 ("1" / "2" / "3")
+function handleCommand(cmd: string) {
+    cmd = cmd.trim()
+    if (cmd == "1") {
+        // 收到 "1"：啟動進紙／補光燈，等待 5 秒雙面檢測
+        basic.showArrow(ArrowNames.North)
+    } else if (cmd == "2") {
+        // 收到 "2"：一頁或兩頁均可用 -> 環保紙再用箱
+        basic.showIcon(IconNames.Yes)
+        // pins.servoWritePin(AnalogPin.P0, 45)
+    } else if (cmd == "3") {
+        // 收到 "3"：雙面均不可用或含私隱 -> 碎紙回收箱
+        basic.showIcon(IconNames.No)
+        // pins.servoWritePin(AnalogPin.P0, 135)
+    }
+}
+
+// 1. 啟動 USB Serial 與 藍牙 UART 雙服務
+serial.redirectToUSB()
+bluetooth.startUartService()
+basic.showIcon(IconNames.SmallDiamond)
+
+bluetooth.onBluetoothConnected(function () {
+    basic.showString("B")
+})
+
+bluetooth.onBluetoothDisconnected(function () {
+    basic.showIcon(IconNames.SmallDiamond)
+})
+
+// 2A. 透過 USB Serial 接收 newLine()
+serial.onDataReceived(serial.delimiters(Delimiters.NewLine), function () {
+    let sCmd = serial.readUntil(serial.delimiters(Delimiters.NewLine))
+    handleCommand(sCmd)
+})
+
+// 2B. 透過 藍牙 BLE UART 接收 newLine()
+bluetooth.onUartDataReceived(serial.delimiters(Delimiters.NewLine), function () {
+    let bCmd = bluetooth.uartReadUntil(serial.delimiters(Delimiters.NewLine))
+    handleCommand(bCmd)
+})</code></pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="text-center py-4 text-xs text-slate-500 border-t border-slate-900 bg-slate-950 mt-4">
+    A4 環保紙雙鏡頭智能正背面檢測系統 v2.7 · 自動同步 Google Sheet (MS - Papersort Final) ＋ Web Serial (USB) 及 Web Bluetooth (BLE)。
+  </footer>
+
+  <script>
+    /**
+     * =========================================================================
+     * A4 環保紙雙鏡頭智能檢測系統 v2.6
+     * - 同時支援 Web Serial (115200 baud) 及 Web Bluetooth (Nordic UART BLE)
+     * - 同名 USB 雙鏡頭強制雙流同時霸佔 + 畫面像素差異驗證
+     * - 鏡頭畫面內直接拉大縮小及移動 A4 框 (自動儲存 localStorage)
+     * - 5 秒自動流程：傳送 "1\n" -> 5 秒後雙面辨識 -> 一頁或兩頁可用傳 "2\n" / 不可用傳 "3\n"
+     * =========================================================================
+     */
+
+    const STORAGE_KEY_ROI = 'a4_dual_cam_v26_roi_settings';
+    const STORAGE_KEY_GSHEET = 'a4_dual_cam_v27_gsheet_config';
+    const TARGET_GSHEET_ID = '1ENVnXWVAxet1qXgzxbSysD34O-SBZ9-uTgWsGbdhc5s';
+    const DEFAULT_GS_WEBHOOK_URL = 'https://script.google.com/macros/s/AKfycbyMy5-uLiDHToWlpTUwlu-ynmjhujfLdvEce-lhpkcaEijP-pXLwnk45MzUjCFg84XNoQ/exec';
+
+    // BBC micro:bit Nordic UART Service (NUS) UUIDs
+    const MICROBIT_UART_SERVICE_UUID = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
+    const MICROBIT_UART_CHAR_UUID_2  = '6e400002-b5a3-f393-e0a9-e50e24dcca9e';
+    const MICROBIT_UART_CHAR_UUID_3  = '6e400003-b5a3-f393-e0a9-e50e24dcca9e';
+
+    const DEFAULT_KEYWORDS = [
+      '月結單', '身分證', '身份證', '銀行', '戶口', '帳號', '結餘',
+      '信用卡', '住址', '電話', '密碼', '薪金', '稅單', '病歷',
+      '機密', 'Statement', 'HKID', 'Confidential'
+    ];
+
+    const CHAR_NORMALIZE_MAP = {
+      '身': '身', '份': '份', '分': '份',
+      '证': '證', '証': '證',
+      '银': '銀', '帐': '帳', '賬': '帳', '号': '號',
+      '结': '結', '单': '單', '余': '餘',
+      '户': '戶', '电': '電', '话': '話',
+      '密': '密', '码': '碼', '机': '機',
+      '税': '稅', '历': '歷', '歷': '歷'
+    };
+
+    const RES_PROFILES = {
+      '360p':  { w: 480,  h: 360,  fps: 15 },
+      '480p':  { w: 640,  h: 480,  fps: 15 },
+      '720p':  { w: 1280, h: 720,  fps: 15 },
+      '1080p': { w: 1920, h: 1080, fps: 15 }
+    };
+
+    function createCamState(id, label) {
+      const offTransformed = document.createElement('canvas');
+      const offRoiLow = document.createElement('canvas');
+      return {
+        id,
+        label,
+        stream: null,
+        isRunning: false,
+        deviceId: '',
+        groupId: '',
+        deviceIndex: -1,
+        rotationDeg: 0,
+        mirrorH: false,
+        roiNorm: null,
+        viewTransform: null,
+        hoverHandle: null,
+        dragState: null,
+        cellStats: [],
+        usedCellsCount: 0,
+        availCellsCount: 16,
+        usedCellsPercent: 0,
+        lastProcessTime: 0,
+        offTransformed,
+        offTransformedCtx: offTransformed.getContext('2d', { willReadFrequently: true }),
+        offRoiLow,
+        offRoiLowCtx: offRoiLow.getContext('2d', { willReadFrequently: true })
+      };
+    }
+
+    const cams = {
+      A: createCamState('A', '第 1 頁 (正面)'),
+      B: createCamState('B', '第 2 頁 (背面)')
+    };
+
+    const state = {
+      resProfile: '480p',
+      orientation: 'portrait',
+      lockA4Aspect: false,
+      cachedVideoDevices: [],
+
+      gridRows: 4,
+      gridCols: 4,
+      cellThresholdPercent: 1.5,
+      adaptiveOffset: 12,
+      maxUsagePercent: 50,
+      strictWholeSheetPrivacy: true,
+
+      ocrMode: 'local',
+      useHkRegex: true,
+      keywords: [...DEFAULT_KEYWORDS],
+      isScanning: false,
+      isCountingDown: false,
+      countdownTimerId: null,
+      tesseractWorker: null,
+
+      // 方法 1：USB Web Serial 狀態
+      serialPort: null,
+      serialWriter: null,
+      isSerialConnected: false,
+
+      // 方法 2：藍牙 Web Bluetooth BLE UART 狀態
+      bleDevice: null,
+      bleServer: null,
+      bleWriteChar: null,
+      isBleConnected: false,
+
+      autoSend: true,
+
+      // Google Sheet 自動記錄狀態
+      gsClassName: '5A',
+      gsStudentNo: '4',
+      gsWebhookUrl: DEFAULT_GS_WEBHOOK_URL,
+      autoSendGs: true,
+      gsHistoryRows: [],
+
+      rafId: null
+    };
+
+    const els = {
+      toastContainer: document.getElementById('toastContainer'),
+      fileProtocolBanner: document.getElementById('fileProtocolBanner'),
+      apiUnsupportedBanner: document.getElementById('apiUnsupportedBanner'),
+      apiUnsupportedText: document.getElementById('apiUnsupportedText'),
+      sameCamWarningBanner: document.getElementById('sameCamWarningBanner'),
+      sameCamWarningText: document.getElementById('sameCamWarningText'),
+      btnRetryForceDual: document.getElementById('btnRetryForceDual'),
+      camDiagSummary: document.getElementById('camDiagSummary'),
+
+      resSelect: document.getElementById('resSelect'),
+      btnPortrait: document.getElementById('btnPortrait'),
+      btnLandscape: document.getElementById('btnLandscape'),
+      btnToggleAspectLock: document.getElementById('btnToggleAspectLock'),
+      aspectLockLabel: document.getElementById('aspectLockLabel'),
+      btnForceDualSameModel: document.getElementById('btnForceDualSameModel'),
+      btnRefreshDevices: document.getElementById('btnRefreshDevices'),
+      btnSwapCams: document.getElementById('btnSwapCams'),
+      btnResetBothBoxes: document.getElementById('btnResetBothBoxes'),
+
+      // USB & BLE 按鈕與狀態元件
+      btnConnectSerial: document.getElementById('btnConnectSerial'),
+      btnConnectSerialText: document.getElementById('btnConnectSerialText'),
+      serialDotTop: document.getElementById('serialDotTop'),
+      serialPanelStatus: document.getElementById('serialPanelStatus'),
+      btnPanelSerial: document.getElementById('btnPanelSerial'),
+
+      btnConnectBle: document.getElementById('btnConnectBle'),
+      btnConnectBleText: document.getElementById('btnConnectBleText'),
+      bleDotTop: document.getElementById('bleDotTop'),
+      blePanelStatus: document.getElementById('blePanelStatus'),
+      btnPanelBle: document.getElementById('btnPanelBle'),
+
+      countdownOverlay: document.getElementById('countdownOverlay'),
+      countdownNumber: document.getElementById('countdownNumber'),
+
+      camDom: {
+        A: {
+          select: document.getElementById('cameraSelectA'),
+          btnNextCam: document.getElementById('btnNextCamA'),
+          btnToggle: document.getElementById('btnToggleCamA'),
+          btnRotate: document.getElementById('btnRotateA'),
+          rotateLabel: document.getElementById('rotateLabelA'),
+          btnMirror: document.getElementById('btnMirrorA'),
+          mirrorLabel: document.getElementById('mirrorLabelA'),
+          btnZoomIn: document.getElementById('btnZoomInA'),
+          btnZoomOut: document.getElementById('btnZoomOutA'),
+          btnResetBox: document.getElementById('btnResetBoxA'),
+          btnCopyBox: document.getElementById('btnCopyBoxAToB'),
+          statusTag: document.getElementById('statusTagA'),
+          container: document.getElementById('canvasContainerA'),
+          video: document.getElementById('videoA'),
+          canvas: document.getElementById('canvasA'),
+          ctx: document.getElementById('canvasA').getContext('2d'),
+          placeholder: document.getElementById('placeholderA'),
+          resBadge: document.getElementById('resBadgeA'),
+          avail: document.getElementById('availA'),
+          used: document.getElementById('usedA'),
+          pct: document.getElementById('pctA'),
+          judgeBadge: document.getElementById('pageJudgeBadgeA'),
+          adaptiveCanvas: document.getElementById('adaptiveCanvasA'),
+          adaptiveCtx: document.getElementById('adaptiveCanvasA').getContext('2d'),
+          ocrCanvas: document.getElementById('ocrCanvasA'),
+          ocrPlaceholder: document.getElementById('ocrPlaceholderA'),
+          ocrOutputText: document.getElementById('ocrOutputTextA'),
+          statAvailTop: document.getElementById('statAvailA')
+        },
+        B: {
+          select: document.getElementById('cameraSelectB'),
+          btnNextCam: document.getElementById('btnNextCamB'),
+          btnToggle: document.getElementById('btnToggleCamB'),
+          btnRotate: document.getElementById('btnRotateB'),
+          rotateLabel: document.getElementById('rotateLabelB'),
+          btnMirror: document.getElementById('btnMirrorB'),
+          mirrorLabel: document.getElementById('mirrorLabelB'),
+          btnZoomIn: document.getElementById('btnZoomInB'),
+          btnZoomOut: document.getElementById('btnZoomOutB'),
+          btnResetBox: document.getElementById('btnResetBoxB'),
+          btnCopyBox: document.getElementById('btnCopyBoxBToA'),
+          statusTag: document.getElementById('statusTagB'),
+          container: document.getElementById('canvasContainerB'),
+          video: document.getElementById('videoB'),
+          canvas: document.getElementById('canvasB'),
+          ctx: document.getElementById('canvasB').getContext('2d'),
+          placeholder: document.getElementById('placeholderB'),
+          resBadge: document.getElementById('resBadgeB'),
+          avail: document.getElementById('availB'),
+          used: document.getElementById('usedB'),
+          pct: document.getElementById('pctB'),
+          judgeBadge: document.getElementById('pageJudgeBadgeB'),
+          adaptiveCanvas: document.getElementById('adaptiveCanvasB'),
+          adaptiveCtx: document.getElementById('adaptiveCanvasB').getContext('2d'),
+          ocrCanvas: document.getElementById('ocrCanvasB'),
+          ocrPlaceholder: document.getElementById('ocrPlaceholderB'),
+          ocrOutputText: document.getElementById('ocrOutputTextB'),
+          statAvailTop: document.getElementById('statAvailB')
+        }
+      },
+
+      btnAutoWorkflow: document.getElementById('btnAutoWorkflow'),
+      workflowIcon: document.getElementById('workflowIcon'),
+      workflowSpinner: document.getElementById('workflowSpinner'),
+      btnWorkflowText: document.getElementById('btnWorkflowText'),
+
+      btnScanPaper: document.getElementById('btnScanPaper'),
+      scanIcon: document.getElementById('scanIcon'),
+      scanSpinner: document.getElementById('scanSpinner'),
+      btnScanText: document.getElementById('btnScanText'),
+
+      ocrProgressWrapper: document.getElementById('ocrProgressWrapper'),
+      ocrStatusLabel: document.getElementById('ocrStatusLabel'),
+      ocrPercentLabel: document.getElementById('ocrPercentLabel'),
+      ocrProgressBar: document.getElementById('ocrProgressBar'),
+
+      statTotalLabels: document.querySelectorAll('.statTotalLabel'),
+      statPrivacyStatus: document.getElementById('statPrivacyStatus'),
+
+      resultCard: document.getElementById('resultCard'),
+      resultHeadline: document.getElementById('resultHeadline'),
+      resultBadgeIcon: document.getElementById('resultBadgeIcon'),
+      resultDetails: document.getElementById('resultDetails'),
+      chkStrictWholeSheetPrivacy: document.getElementById('chkStrictWholeSheetPrivacy'),
+
+      gridPresetBtns: document.querySelectorAll('.grid-preset-btn'),
+      customRowsInput: document.getElementById('customRowsInput'),
+      customColsInput: document.getElementById('customColsInput'),
+      customGridTotalLabel: document.getElementById('customGridTotalLabel'),
+
+      cellThresholdSlider: document.getElementById('cellThresholdSlider'),
+      cellThresholdVal: document.getElementById('cellThresholdVal'),
+      adaptiveOffsetSlider: document.getElementById('adaptiveOffsetSlider'),
+      adaptiveOffsetVal: document.getElementById('adaptiveOffsetVal'),
+      maxUsageSlider: document.getElementById('maxUsageSlider'),
+      maxUsageVal: document.getElementById('maxUsageVal'),
+      maxUsageCellHint: document.getElementById('maxUsageCellHint'),
+
+      btnModeLocal: document.getElementById('btnModeLocal'),
+      btnModeGemini: document.getElementById('btnModeGemini'),
+      modeGeminiBox: document.getElementById('modeGeminiBox'),
+      geminiApiKeyInput: document.getElementById('geminiApiKeyInput'),
+      chkHkRegex: document.getElementById('chkHkRegex'),
+
+      keywordTagsContainer: document.getElementById('keywordTagsContainer'),
+      newKeywordInput: document.getElementById('newKeywordInput'),
+      btnAddKeyword: document.getElementById('btnAddKeyword'),
+      btnResetKeywords: document.getElementById('btnResetKeywords'),
+      matchedKeywordsSection: document.getElementById('matchedKeywordsSection'),
+      matchedKeywordsList: document.getElementById('matchedKeywordsList'),
+      ocrEngineBadge: document.getElementById('ocrEngineBadge'),
+
+      chkAutoSend: document.getElementById('chkAutoSend'),
+      btnTestSend1: document.getElementById('btnTestSend1'),
+      btnTestSend2: document.getElementById('btnTestSend2'),
+      btnTestSend3: document.getElementById('btnTestSend3'),
+      btnClearLog: document.getElementById('btnClearLog'),
+      commLogBox: document.getElementById('commLogBox'),
+
+      btnToggleTutorial: document.getElementById('btnToggleTutorial'),
+      tutorialChevron: document.getElementById('tutorialChevron'),
+      tutorialContent: document.getElementById('tutorialContent'),
+      btnCopyMakeCode: document.getElementById('btnCopyMakeCode'),
+      makeCodeSnippet: document.getElementById('makeCodeSnippet'),
+
+      // Google Sheet 相關 DOM
+      gsStatusBadge: document.getElementById('gsStatusBadge'),
+      gsClassInput: document.getElementById('gsClassInput'),
+      gsStudentNoInput: document.getElementById('gsStudentNoInput'),
+      gsLiveClock: document.getElementById('gsLiveClock'),
+      gsWebhookUrlInput: document.getElementById('gsWebhookUrlInput'),
+      chkAutoSendGs: document.getElementById('chkAutoSendGs'),
+      btnTestGsUpload: document.getElementById('btnTestGsUpload'),
+      btnExportCsv: document.getElementById('btnExportCsv'),
+      gsLocalCount: document.getElementById('gsLocalCount'),
+      gsLastSyncTime: document.getElementById('gsLastSyncTime'),
+      gsLastRowPreview: document.getElementById('gsLastRowPreview'),
+      btnScrollToGsGuide: document.getElementById('btnScrollToGsGuide'),
+      gsTutorialSection: document.getElementById('gsTutorialSection'),
+      btnToggleGsTutorial: document.getElementById('btnToggleGsTutorial'),
+      gsTutorialChevron: document.getElementById('gsTutorialChevron'),
+      gsTutorialContent: document.getElementById('gsTutorialContent'),
+      btnCopyGsScript: document.getElementById('btnCopyGsScript'),
+      gsScriptSnippet: document.getElementById('gsScriptSnippet')
+    };
+
+    // =========================================================================
+    // 基礎工具
+    // =========================================================================
+
+    function clamp(v, min, max) { return Math.max(min, Math.min(max, v)); }
+
+    function escapeHtml(str) {
+      return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function showToast(message, type = 'info') {
+      const styles = {
+        info: 'bg-slate-800 text-slate-100 border-slate-700',
+        success: 'bg-emerald-600 text-white border-emerald-400/50',
+        warning: 'bg-amber-600 text-white border-amber-400/50',
+        error: 'bg-rose-600 text-white border-rose-400/50'
+      };
+      const toast = document.createElement('div');
+      toast.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-xl border text-xs sm:text-sm font-medium transition-all duration-300 opacity-0 translate-y-2 ${styles[type] || styles.info}`;
+      toast.textContent = message;
+      els.toastContainer.appendChild(toast);
+      requestAnimationFrame(() => toast.classList.remove('opacity-0', 'translate-y-2'));
+      setTimeout(() => {
+        toast.classList.add('opacity-0', '-translate-y-2');
+        setTimeout(() => toast.remove(), 300);
+      }, 4200);
+    }
+
+    function appendCommLog(message, type = 'info') {
+      const timeStr = new Date().toTimeString().split(' ')[0];
+      const colors = {
+        info: 'text-slate-400',
+        tx: 'text-teal-300',
+        ble: 'text-blue-300',
+        success: 'text-emerald-400',
+        warn: 'text-amber-400',
+        error: 'text-rose-400'
+      };
+      const row = document.createElement('div');
+      row.className = colors[type] || 'text-slate-300';
+      row.textContent = `[${timeStr}] ${message}`;
+      els.commLogBox.appendChild(row);
+      els.commLogBox.scrollTop = els.commLogBox.scrollHeight;
+    }
+
+    function anyCameraRunning() { return cams.A.isRunning || cams.B.isRunning; }
+    function anyMicrobitConnected() { return state.isSerialConnected || state.isBleConnected; }
+
+    function syncActionButtonsDisabled() {
+      const disabled = !anyCameraRunning() || state.isScanning || state.isCountingDown;
+      els.btnScanPaper.disabled = disabled;
+      els.btnAutoWorkflow.disabled = disabled;
+    }
+
+    function saveCalibrationToStorage() {
+      try {
+        localStorage.setItem(STORAGE_KEY_ROI, JSON.stringify({
+          orientation: state.orientation,
+          lockA4Aspect: state.lockA4Aspect,
+          A: { roiNorm: cams.A.roiNorm, rotationDeg: cams.A.rotationDeg, mirrorH: cams.A.mirrorH },
+          B: { roiNorm: cams.B.roiNorm, rotationDeg: cams.B.rotationDeg, mirrorH: cams.B.mirrorH }
+        }));
+      } catch (_) {}
+    }
+
+    function loadCalibrationFromStorage() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY_ROI);
+        if (!raw) return;
+        const data = JSON.parse(raw);
+        if (data.orientation === 'portrait' || data.orientation === 'landscape') state.orientation = data.orientation;
+        if (typeof data.lockA4Aspect === 'boolean') state.lockA4Aspect = data.lockA4Aspect;
+        ['A', 'B'].forEach(id => {
+          const saved = data[id];
+          if (!saved) return;
+          if (typeof saved.rotationDeg === 'number') {
+            cams[id].rotationDeg = saved.rotationDeg % 360;
+            els.camDom[id].rotateLabel.textContent = `${cams[id].rotationDeg}°`;
+          }
+          if (typeof saved.mirrorH === 'boolean') {
+            cams[id].mirrorH = saved.mirrorH;
+            els.camDom[id].mirrorLabel.textContent = saved.mirrorH ? '開' : '關';
+            els.camDom[id].mirrorLabel.className = saved.mirrorH ? 'font-bold text-amber-400 ml-0.5' : 'font-bold text-slate-300 ml-0.5';
+          }
+          if (saved.roiNorm && typeof saved.roiNorm.x === 'number') {
+            const r = saved.roiNorm;
+            if (r.w >= 0.1 && r.h >= 0.1 && r.x >= 0 && r.y >= 0 && r.x + r.w <= 1.01 && r.y + r.h <= 1.01) {
+              cams[id].roiNorm = {
+                x: clamp(r.x, 0, 0.9),
+                y: clamp(r.y, 0, 0.9),
+                w: clamp(r.w, 0.1, 1 - clamp(r.x, 0, 0.9)),
+                h: clamp(r.h, 0.1, 1 - clamp(r.y, 0, 0.9))
+              };
+            }
+          }
+        });
+      } catch (_) {}
+    }
+
+    // =========================================================================
+    // 1. 雙模 micro:bit 通訊核心：方法 1 (USB Serial) + 方法 2 (藍牙 BLE UART)
+    // =========================================================================
+
+    function updateSerialStatusUI(connected) {
+      state.isSerialConnected = connected;
+      if (connected) {
+        els.serialDotTop.className = 'w-2 h-2 rounded-full bg-emerald-300 animate-pulse';
+        els.btnConnectSerialText.textContent = '🔌 USB 已連接';
+        els.btnConnectSerial.className = 'px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-rose-600 text-white transition shadow flex items-center gap-1.5 cursor-pointer';
+        els.serialPanelStatus.textContent = '已連接';
+        els.serialPanelStatus.className = 'text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-bold';
+        els.btnPanelSerial.textContent = '斷開 USB 連接';
+        els.btnPanelSerial.className = 'w-full py-1.5 rounded-lg font-bold bg-rose-600/20 hover:bg-rose-600/30 text-rose-300 border border-rose-500/30 transition cursor-pointer';
+      } else {
+        els.serialDotTop.className = 'w-2 h-2 rounded-full bg-white/40';
+        els.btnConnectSerialText.textContent = '🔌 USB 連接';
+        els.btnConnectSerial.className = 'px-3 py-1.5 rounded-xl text-xs font-bold bg-teal-600 hover:bg-teal-500 text-white transition shadow flex items-center gap-1.5 cursor-pointer';
+        els.serialPanelStatus.textContent = '未連接';
+        els.serialPanelStatus.className = 'text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400';
+        els.btnPanelSerial.textContent = '連接 USB (115200)';
+        els.btnPanelSerial.className = 'w-full py-1.5 rounded-lg font-bold bg-teal-600/20 hover:bg-teal-600/30 text-teal-300 border border-teal-500/30 transition cursor-pointer';
+      }
+    }
+
+    function updateBleStatusUI(connected, devName = '') {
+      state.isBleConnected = connected;
+      if (connected) {
+        const shortName = devName || '已連接';
+        els.bleDotTop.className = 'w-2 h-2 rounded-full bg-emerald-300 animate-pulse';
+        els.btnConnectBleText.textContent = `📶 ${shortName}`;
+        els.btnConnectBle.className = 'px-3 py-1.5 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-rose-600 text-white transition shadow flex items-center gap-1.5 cursor-pointer';
+        els.blePanelStatus.textContent = shortName;
+        els.blePanelStatus.className = 'text-[10px] px-1.5 py-0.5 rounded bg-blue-500/20 text-blue-300 font-bold';
+        els.btnPanelBle.textContent = '斷開藍牙連接';
+        els.btnPanelBle.className = 'w-full py-1.5 rounded-lg font-bold bg-rose-600/20 hover:bg-rose-600/30 text-rose-300 border border-rose-500/30 transition cursor-pointer';
+      } else {
+        els.bleDotTop.className = 'w-2 h-2 rounded-full bg-white/40';
+        els.btnConnectBleText.textContent = '📶 藍牙連接';
+        els.btnConnectBle.className = 'px-3 py-1.5 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-500 text-white transition shadow flex items-center gap-1.5 cursor-pointer';
+        els.blePanelStatus.textContent = '未連接';
+        els.blePanelStatus.className = 'text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400';
+        els.btnPanelBle.textContent = '連接藍牙 UART';
+        els.btnPanelBle.className = 'w-full py-1.5 rounded-lg font-bold bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 border border-blue-500/30 transition cursor-pointer';
+      }
+    }
+
+    // --- 方法 1：USB Serial 開關 ---
+    async function toggleSerialConnection() {
+      if (!('serial' in navigator)) {
+        showToast('此瀏覽器不支援 Web Serial API，請使用桌面版 Chrome 或 Edge。', 'error');
+        return;
+      }
+      if (state.isSerialConnected) {
+        try {
+          if (state.serialWriter) state.serialWriter.releaseLock();
+          if (state.serialPort) await state.serialPort.close();
+        } catch (_) {}
+        state.serialWriter = null;
+        state.serialPort = null;
+        updateSerialStatusUI(false);
+        appendCommLog('[USB] 已手動斷開 USB Serial 連接', 'info');
+        showToast('已斷開 USB Serial 連接', 'info');
+        return;
+      }
+
+      try {
+        const port = await navigator.serial.requestPort();
+        await port.open({ baudRate: 115200 });
+        state.serialPort = port;
+        state.serialWriter = port.writable.getWriter();
+
+        port.addEventListener('disconnect', () => {
+          state.serialWriter = null;
+          state.serialPort = null;
+          updateSerialStatusUI(false);
+          appendCommLog('[USB] micro:bit USB 線已拔除或連線中斷', 'warn');
+          showToast('micro:bit USB 連線已中斷', 'warning');
+        });
+
+        updateSerialStatusUI(true);
+        appendCommLog('[USB] 已成功透過 USB Serial 連接 micro:bit (115200 baud)', 'success');
+        showToast('成功透過 USB 連接 micro:bit！', 'success');
+      } catch (err) {
+        if (err.name !== 'NotFoundError') {
+          appendCommLog(`[USB 錯誤] 連接失敗：${err.message}`, 'error');
+          showToast(`USB 連接失敗：${err.message}`, 'error');
+        }
+      }
+    }
+
+    // --- 方法 2：藍牙 Web Bluetooth BLE UART 開關 ---
+    async function toggleBleConnection() {
+      if (!('bluetooth' in navigator)) {
+        showToast('此瀏覽器或目前網址 (如 file://) 不支援 Web Bluetooth！請改用 http://localhost 並以 Chrome / Edge 開啟。', 'error');
+        return;
+      }
+
+      if (state.isBleConnected) {
+        try {
+          if (state.bleDevice && state.bleDevice.gatt && state.bleDevice.gatt.connected) {
+            state.bleDevice.gatt.disconnect();
+          }
+        } catch (_) {}
+        state.bleWriteChar = null;
+        state.bleServer = null;
+        updateBleStatusUI(false);
+        appendCommLog('[藍牙] 已手動斷開藍牙 BLE 連接', 'info');
+        showToast('已斷開藍牙連接', 'info');
+        return;
+      }
+
+      try {
+        appendCommLog('[藍牙] 正在掃描附近的 BBC micro:bit...', 'ble');
+        const device = await navigator.bluetooth.requestDevice({
+          filters: [
+            { namePrefix: 'BBC micro:bit' },
+            { services: [MICROBIT_UART_SERVICE_UUID] }
+          ],
+          optionalServices: [MICROBIT_UART_SERVICE_UUID]
+        });
+
+        device.addEventListener('gattserverdisconnected', () => {
+          state.bleWriteChar = null;
+          state.bleServer = null;
+          updateBleStatusUI(false);
+          appendCommLog(`[藍牙] ${device.name || 'micro:bit'} 藍牙連線已中斷`, 'warn');
+          showToast('micro:bit 藍牙連線已中斷', 'warning');
+        });
+
+        appendCommLog(`[藍牙] 正在連接 ${device.name || 'BBC micro:bit'} GATT 伺服器...`, 'ble');
+        const server = await device.gatt.connect();
+        const service = await server.getPrimaryService(MICROBIT_UART_SERVICE_UUID);
+        const chars = await service.getCharacteristics();
+
+        // 自動相容 micro:bit v1 / v2 不同韌體對 6e400002 / 6e400003 的寫入屬性定義
+        let writeChar = null;
+        for (const c of chars) {
+          if (c.properties.write || c.properties.writeWithoutResponse) {
+            // 優先選 6e400003 (micro:bit RX) 或任何支援寫入的特徵值
+            if (!writeChar || c.uuid.toLowerCase().includes('6e400003')) {
+              writeChar = c;
+            }
+          }
+        }
+
+        if (!writeChar) {
+          // 後備直接指定取得特徵值
+          try { writeChar = await service.getCharacteristic(MICROBIT_UART_CHAR_UUID_3); } catch (_) {}
+          if (!writeChar) {
+            try { writeChar = await service.getCharacteristic(MICROBIT_UART_CHAR_UUID_2); } catch (_) {}
+          }
+        }
+
+        if (!writeChar) {
+          throw new Error('找不到可寫入的藍牙 UART 特徵值，請確認 micro:bit 已執行 bluetooth.startUartService()。');
+        }
+
+        state.bleDevice = device;
+        state.bleServer = server;
+        state.bleWriteChar = writeChar;
+
+        updateBleStatusUI(true, device.name || 'micro:bit');
+        appendCommLog(`[藍牙] 成功連接 ${device.name || 'BBC micro:bit'}！(寫入特徵值: ${writeChar.uuid.slice(0, 8)}...)`, 'success');
+        showToast(`藍牙已成功連接 ${device.name || 'micro:bit'}！`, 'success');
+      } catch (err) {
+        if (err.name === 'NotFoundError') {
+          appendCommLog('[藍牙] 已取消選擇藍牙裝置', 'info');
+          return;
+        }
+        appendCommLog(`[藍牙錯誤] 連接失敗：${err.message}（請確認 MakeCode 已開啟 No Pairing Required 且未在 Windows 藍牙配對）`, 'error');
+        showToast(`藍牙連接失敗：${err.message}`, 'error');
+      }
+    }
+
+    /**
+     * 統一發送指令至 micro:bit（同時支援 USB Serial 及 藍牙 BLE UART，以 newLine "\n" 結尾）
+     */
+    async function sendToMicrobit(cmd) {
+      if (!anyMicrobitConnected()) {
+        showToast('尚未連接 micro:bit（請先連接 USB 或 藍牙）！', 'warning');
+        return { ok: false, channels: [] };
+      }
+
+      const payload = new TextEncoder().encode(`${cmd}\n`);
+      const descMap = {
+        '1': '啟動流程 (5秒後雙面辨認)',
+        '2': '一頁或兩頁可用',
+        '3': '不可用'
+      };
+      const desc = descMap[cmd] || '訊號';
+      const sentChannels = [];
+
+      // 1. 若 USB Serial 已連接則經 USB 發送
+      if (state.isSerialConnected && state.serialWriter) {
+        try {
+          await state.serialWriter.write(payload);
+          sentChannels.push('USB');
+          appendCommLog(`[USB TX] → "${cmd}\\n" (${desc})`, 'tx');
+        } catch (err) {
+          appendCommLog(`[USB 傳送失敗] ${err.message}`, 'error');
+        }
+      }
+
+      // 2. 若 藍牙 BLE 已連接則經 BLE UART 發送
+      if (state.isBleConnected && state.bleWriteChar) {
+        try {
+          const props = state.bleWriteChar.properties;
+          if (props && props.writeWithoutResponse && !props.write) {
+            await state.bleWriteChar.writeValueWithoutResponse(payload);
+          } else if (state.bleWriteChar.writeValueWithResponse && props && props.write) {
+            await state.bleWriteChar.writeValueWithResponse(payload);
+          } else {
+            await state.bleWriteChar.writeValue(payload);
+          }
+          sentChannels.push('藍牙BLE');
+          appendCommLog(`[藍牙 TX] → "${cmd}\\n" (${desc})`, 'ble');
+        } catch (err) {
+          // 若 writeValueWithResponse 不被韌體接受，自動退回 writeValueWithoutResponse 重試一次
+          try {
+            if (state.bleWriteChar.writeValueWithoutResponse) {
+              await state.bleWriteChar.writeValueWithoutResponse(payload);
+              sentChannels.push('藍牙BLE');
+              appendCommLog(`[藍牙 TX] → "${cmd}\\n" (${desc})`, 'ble');
+            } else {
+              throw err;
+            }
+          } catch (retryErr) {
+            appendCommLog(`[藍牙傳送失敗] ${retryErr.message}`, 'error');
+          }
+        }
+      }
+
+      return { ok: sentChannels.length > 0, channels: sentChannels };
+    }
+
+
+    // =========================================================================
+    // 1B. Google Sheet 自動記錄核心 (MS - Papersort Final)
+    // 欄位：班別 | 學號 | 日期(中文年月日) | 時間(24小時制) | 頁1 | % | 頁2 | % | 單面/雙面/不能再用
+    // =========================================================================
+
+    function formatChineseDateAnd24hTime(d = new Date()) {
+      const year = d.getFullYear();
+      const month = d.getMonth() + 1;
+      const day = d.getDate();
+      const dateStr = `${year}年${month}月${day}日`;
+
+      const pad2 = (n) => String(n).padStart(2, '0');
+      const timeStr = `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
+      return { dateStr, timeStr };
+    }
+
+    function updateGsLiveClock() {
+      if (!els.gsLiveClock) return;
+      const { dateStr, timeStr } = formatChineseDateAnd24hTime(new Date());
+      els.gsLiveClock.textContent = `${dateStr} · ${timeStr}`;
+    }
+
+    function updateGsStatusBadge() {
+      const url = (els.gsWebhookUrlInput?.value || '').trim();
+      if (!url) {
+        els.gsStatusBadge.textContent = '待貼上 Script 網址';
+        els.gsStatusBadge.className = 'text-[10px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 font-semibold';
+      } else if (!url.includes('script.google.com/macros/s/')) {
+        els.gsStatusBadge.textContent = '網址格式有誤';
+        els.gsStatusBadge.className = 'text-[10px] px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/30 font-semibold';
+      } else {
+        els.gsStatusBadge.textContent = '已就緒';
+        els.gsStatusBadge.className = 'text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-semibold';
+      }
+    }
+
+    function saveGsConfigToStorage() {
+      try {
+        state.gsClassName = (els.gsClassInput.value || '').trim() || '5A';
+        state.gsStudentNo = (els.gsStudentNoInput.value || '').trim() || '4';
+        state.gsWebhookUrl = (els.gsWebhookUrlInput.value || '').trim() || DEFAULT_GS_WEBHOOK_URL;
+        state.autoSendGs = Boolean(els.chkAutoSendGs.checked);
+        localStorage.setItem(STORAGE_KEY_GSHEET, JSON.stringify({
+          gsClassName: state.gsClassName,
+          gsStudentNo: state.gsStudentNo,
+          gsWebhookUrl: state.gsWebhookUrl,
+          autoSendGs: state.autoSendGs
+        }));
+      } catch (_) {}
+      updateGsStatusBadge();
+    }
+
+    function loadGsConfigFromStorage() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY_GSHEET);
+        if (raw) {
+          const cfg = JSON.parse(raw);
+          if (cfg.gsClassName) state.gsClassName = cfg.gsClassName;
+          if (cfg.gsStudentNo) state.gsStudentNo = cfg.gsStudentNo;
+          if (typeof cfg.gsWebhookUrl === 'string' && cfg.gsWebhookUrl.trim()) state.gsWebhookUrl = cfg.gsWebhookUrl.trim();
+          if (typeof cfg.autoSendGs === 'boolean') state.autoSendGs = cfg.autoSendGs;
+        }
+      } catch (_) {}
+      els.gsClassInput.value = state.gsClassName || '5A';
+      els.gsStudentNoInput.value = state.gsStudentNo || '4';
+      els.gsWebhookUrlInput.value = state.gsWebhookUrl || DEFAULT_GS_WEBHOOK_URL;
+      els.chkAutoSendGs.checked = state.autoSendGs;
+      updateGsStatusBadge();
+      updateGsLiveClock();
+    }
+
+    /**
+     * 根據雙鏡頭辨認結果組裝 Google Sheet 9 欄資料：
+     * 班別 | 學號 | 日期 | 時間 | 頁1 | % | 頁2 | % | 單面/雙面/不能再用
+     */
+    function buildGoogleSheetRecord(pageResults, isReusable) {
+      const { dateStr, timeStr } = formatChineseDateAnd24hTime(new Date());
+      const className = (els.gsClassInput.value || '').trim() || '5A';
+      const studentNo = (els.gsStudentNoInput.value || '').trim() || '4';
+
+      const p1 = pageResults.find(p => p.id === 'A') || null;
+      const p2 = pageResults.find(p => p.id === 'B') || null;
+
+      // 頁1 = 鏡頭1，頁2 = 鏡頭2；內容寫 "可用" / "不可用"，% 寫上用左幾多 %
+      const page1Status  = p1 ? (p1.isPageUsable ? '可用' : '不可用') : '未開啟';
+      const page1Percent = p1 ? `${p1.usedPercent.toFixed(1)}%` : '0.0%';
+
+      const page2Status  = p2 ? (p2.isPageUsable ? '可用' : '不可用') : '未開啟';
+      const page2Percent = p2 ? `${p2.usedPercent.toFixed(1)}%` : '0.0%';
+
+      // 最後判別為該紙為：單面 / 雙面 / 不能再用
+      let finalCategory = '不能再用';
+      if (isReusable) {
+        const usableCount = (p1 && p1.isPageUsable ? 1 : 0) + (p2 && p2.isPageUsable ? 1 : 0);
+        finalCategory = usableCount >= 2 ? '雙面' : '單面';
+      }
+
+      return {
+        spreadsheetId: TARGET_GSHEET_ID,
+        className,
+        studentNo,
+        date: dateStr,
+        time: timeStr,
+        page1Status,
+        page1Percent,
+        page2Status,
+        page2Percent,
+        finalCategory
+      };
+    }
+
+    /**
+     * 將紀錄傳送上 Google Sheet (透過已部署的 Google Apps Script Web App)
+     */
+    async function sendRecordToGoogleSheet(record, options = {}) {
+      const { isTest = false } = options;
+
+      // 先存入本機陣列備份，確保隨時可匯出 CSV
+      state.gsHistoryRows.push(record);
+      els.gsLocalCount.textContent = String(state.gsHistoryRows.length);
+
+      const rowArray = [
+        record.className,
+        record.studentNo,
+        record.date,
+        record.time,
+        record.page1Status,
+        record.page1Percent,
+        record.page2Status,
+        record.page2Percent,
+        record.finalCategory
+      ];
+      els.gsLastRowPreview.textContent = rowArray.join(' | ');
+
+      const gasUrl = (els.gsWebhookUrlInput.value || '').trim() || DEFAULT_GS_WEBHOOK_URL;
+      if (!gasUrl) {
+        els.gsLastSyncTime.textContent = '未設定網址（已存本機）';
+        appendCommLog(`[Google Sheet] 已產生紀錄：${rowArray.join(' , ')}（尚未貼上 Apps Script 網址，未上傳雲端）`, 'warn');
+        if (isTest) {
+          showToast('請先在「Apps Script 網頁應用程式網址」貼上部署好的 /exec 網址！（下方有 1 分鐘教學）', 'warning');
+          els.gsTutorialContent.classList.remove('hidden');
+          els.gsTutorialSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+        return { ok: false, reason: 'missing_url', record };
+      }
+
+      if (gasUrl.includes('docs.google.com/spreadsheets')) {
+        els.gsStatusBadge.textContent = '請貼 Apps Script /exec 網址';
+        els.gsStatusBadge.className = 'text-[10px] px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/30 font-semibold';
+        appendCommLog('[Google Sheet 錯誤] 網址欄貼成了試算表網址，請改貼「擴充功能 ➔ Apps Script ➔ 部署」產生的 https://script.google.com/macros/s/.../exec 網址！', 'error');
+        showToast('你貼的是試算表本身網址，請改貼 Apps Script 部署後的 /exec 網址！', 'error');
+        return { ok: false, reason: 'wrong_url_type', record };
+      }
+
+      els.gsStatusBadge.textContent = '上傳中...';
+      els.gsStatusBadge.className = 'text-[10px] px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-300 border border-sky-500/30 font-semibold animate-pulse';
+
+      try {
+        const isFileOrigin = window.location.protocol === 'file:';
+        const resp = await fetch(gasUrl, {
+          method: 'POST',
+          mode: isFileOrigin ? 'no-cors' : 'cors',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(record)
+        });
+
+        if (isFileOrigin || resp.type === 'opaque') {
+          els.gsStatusBadge.textContent = '✅ 已送出至 Sheet';
+          els.gsStatusBadge.className = 'text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-semibold';
+          els.gsLastSyncTime.textContent = `${record.time} 已送出`;
+          appendCommLog(`[Google Sheet] 已上傳紀錄 → ${rowArray.join(' | ')}`, 'success');
+          if (isTest) showToast('已傳送測試資料至 Google Sheet！請打開試算表確認。', 'success');
+          return { ok: true, rowNumber: null, record };
+        }
+
+        const resJson = await resp.json();
+        if (!resJson.ok) {
+          throw new Error(resJson.error || 'Apps Script 回傳失敗');
+        }
+
+        const rowTag = resJson.rowNumber ? `第 ${resJson.rowNumber} 行` : '成功';
+        els.gsStatusBadge.textContent = `✅ 已寫入 (${rowTag})`;
+        els.gsStatusBadge.className = 'text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-semibold';
+        els.gsLastSyncTime.textContent = `${record.time} (${rowTag})`;
+        appendCommLog(`[Google Sheet] ✅ 成功寫入 ${rowTag} → ${rowArray.join(' | ')}`, 'success');
+        if (isTest) showToast(`測試成功！已寫入 Google Sheet ${rowTag}`, 'success');
+        return { ok: true, rowNumber: resJson.rowNumber, record };
+      } catch (err) {
+        els.gsStatusBadge.textContent = '❌ 上傳失敗';
+        els.gsStatusBadge.className = 'text-[10px] px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/30 font-semibold';
+        els.gsLastSyncTime.textContent = '上傳失敗（已存本機）';
+        appendCommLog(`[Google Sheet 傳送失敗] ${err.message}（請確認 Apps Script 部署權限已設為「所有人 Anyone」）`, 'error');
+        showToast(`Google Sheet 上傳失敗：請確認 Apps Script 權限設為「所有人 (Anyone)」`, 'error');
+        return { ok: false, reason: err.message, record };
+      }
+    }
+
+    function exportLocalGsHistoryCsv() {
+      if (state.gsHistoryRows.length === 0) {
+        showToast('目前尚無檢測紀錄可匯出。', 'warning');
+        return;
+      }
+      const headers = ['班別', '學號', '日期', '時間', '頁1', '%', '頁2', '%', '單面/雙面/不能再用'];
+      const escapeCsv = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
+      const lines = [
+        headers.map(escapeCsv).join(','),
+        ...state.gsHistoryRows.map(r => [
+          r.className, r.studentNo, r.date, r.time,
+          r.page1Status, r.page1Percent, r.page2Status, r.page2Percent, r.finalCategory
+        ].map(escapeCsv).join(','))
+      ];
+      // 加入 UTF-8 BOM (\uFEFF) 確保 Excel 打開中文不亂碼
+      const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `MS_Papersort_紀錄_${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast(`已匯出 ${state.gsHistoryRows.length} 筆 CSV 檢測紀錄！`, 'success');
+    }
+
+    // =========================================================================
+    // 2. A4 框互動拉大縮小與拖曳移動
+    // =========================================================================
+
+    function getDefaultRoiNorm(tw, th) {
+      const a4Ratio = state.orientation === 'portrait' ? (1 / 1.4142) : 1.4142;
+      const maxW = tw * 0.80;
+      const maxH = th * 0.82;
+      let rw, rh;
+      if (maxW / maxH > a4Ratio) { rh = maxH; rw = rh * a4Ratio; }
+      else { rw = maxW; rh = rw / a4Ratio; }
+      return { x: (tw - rw) / (2 * tw), y: (th - rh) / (2 * th), w: rw / tw, h: rh / th };
+    }
+
+    function ensureCamRoiNorm(cam, tw, th) {
+      if (!cam.roiNorm) cam.roiNorm = getDefaultRoiNorm(tw, th);
+      return cam.roiNorm;
+    }
+
+    function computeCamRoiRect(cam, tw, th) {
+      const norm = ensureCamRoiNorm(cam, tw, th);
+      const x = clamp(Math.round(norm.x * tw), 0, tw - 20);
+      const y = clamp(Math.round(norm.y * th), 0, th - 20);
+      const w = clamp(Math.round(norm.w * tw), 20, tw - x);
+      const h = clamp(Math.round(norm.h * th), 20, th - y);
+      return { x, y, w, h };
+    }
+
+    function resetCamBox(id) {
+      const cam = cams[id];
+      cam.roiNorm = getDefaultRoiNorm(cam.offTransformed.width || 640, cam.offTransformed.height || 480);
+      saveCalibrationToStorage();
+    }
+
+    function zoomCamBox(id, scaleFactor) {
+      const cam = cams[id];
+      const tw = cam.offTransformed.width || 640;
+      const th = cam.offTransformed.height || 480;
+      const r = ensureCamRoiNorm(cam, tw, th);
+      const cx = r.x + r.w / 2;
+      const cy = r.y + r.h / 2;
+
+      let nw = r.w * scaleFactor;
+      let nh = r.h * scaleFactor;
+
+      if (state.lockA4Aspect) {
+        const targetRatio = state.orientation === 'portrait' ? (1 / 1.4142) : 1.4142;
+        const k = (tw / th) / targetRatio;
+        const maxW = Math.min(1, 1 / k);
+        nw = clamp(nw, 0.12, maxW);
+        nh = nw * k;
+      } else {
+        nw = clamp(nw, 0.12, 1);
+        nh = clamp(nh, 0.12, 1);
+      }
+
+      cam.roiNorm = { x: clamp(cx - nw / 2, 0, 1 - nw), y: clamp(cy - nh / 2, 0, 1 - nh), w: nw, h: nh };
+      saveCalibrationToStorage();
+    }
+
+    function hitTestRoiHandle(cam, px, py, canvasW) {
+      const vt = cam.viewTransform;
+      if (!vt || !cam.roiNorm) return null;
+
+      const bx = vt.offsetX + cam.roiNorm.x * vt.drawW;
+      const by = vt.offsetY + cam.roiNorm.y * vt.drawH;
+      const bw = cam.roiNorm.w * vt.drawW;
+      const bh = cam.roiNorm.h * vt.drawH;
+      const hitR = Math.max(15, canvasW * 0.026);
+
+      const handles = [
+        { name: 'nw', x: bx, y: by },
+        { name: 'ne', x: bx + bw, y: by },
+        { name: 'sw', x: bx, y: by + bh },
+        { name: 'se', x: bx + bw, y: by + bh },
+        { name: 'n', x: bx + bw / 2, y: by },
+        { name: 's', x: bx + bw / 2, y: by + bh },
+        { name: 'w', x: bx, y: by + bh / 2 },
+        { name: 'e', x: bx + bw, y: by + bh / 2 }
+      ];
+      for (const h of handles) {
+        if (Math.hypot(px - h.x, py - h.y) <= hitR) return h.name;
+      }
+
+      const edgeTol = hitR * 0.65;
+      const inX = px >= bx - edgeTol && px <= bx + bw + edgeTol;
+      const inY = py >= by - edgeTol && py <= by + bh + edgeTol;
+      if (inX && Math.abs(py - by) <= edgeTol) return 'n';
+      if (inX && Math.abs(py - (by + bh)) <= edgeTol) return 's';
+      if (inY && Math.abs(px - bx) <= edgeTol) return 'w';
+      if (inY && Math.abs(px - (bx + bw)) <= edgeTol) return 'e';
+      if (px >= bx && px <= bx + bw && py >= by && py <= by + bh) return 'move';
+      return null;
+    }
+
+    function cursorForHandle(handle) {
+      if (handle === 'nw' || handle === 'se') return 'nwse-resize';
+      if (handle === 'ne' || handle === 'sw') return 'nesw-resize';
+      if (handle === 'n' || handle === 's') return 'ns-resize';
+      if (handle === 'e' || handle === 'w') return 'ew-resize';
+      if (handle === 'move') return 'move';
+      return 'default';
+    }
+
+    function computeAspectLockedRoi(s, handle, dnx, dny, tw, th) {
+      const targetRatio = state.orientation === 'portrait' ? (1 / 1.4142) : 1.4142;
+      const k = (tw / th) / targetRatio;
+      const minW = Math.max(0.10, 0.10 / k);
+
+      if (handle === 'se') {
+        const maxW = Math.min(1 - s.x, (1 - s.y) / k);
+        const w = clamp(s.w + dnx, Math.min(minW, maxW), maxW);
+        return { x: s.x, y: s.y, w, h: w * k };
+      }
+      if (handle === 'nw') {
+        const ax = s.x + s.w, ay = s.y + s.h;
+        const maxW = Math.min(ax, ay / k);
+        const w = clamp(s.w - dnx, Math.min(minW, maxW), maxW);
+        return { x: ax - w, y: ay - w * k, w, h: w * k };
+      }
+      if (handle === 'ne') {
+        const ax = s.x, ay = s.y + s.h;
+        const maxW = Math.min(1 - ax, ay / k);
+        const w = clamp(s.w + dnx, Math.min(minW, maxW), maxW);
+        return { x: ax, y: ay - w * k, w, h: w * k };
+      }
+      if (handle === 'sw') {
+        const ax = s.x + s.w, ay = s.y;
+        const maxW = Math.min(ax, (1 - ay) / k);
+        const w = clamp(s.w - dnx, Math.min(minW, maxW), maxW);
+        return { x: ax - w, y: ay, w, h: w * k };
+      }
+      if (handle === 'e' || handle === 'w') {
+        const isE = handle === 'e';
+        const ax = isE ? s.x : (s.x + s.w);
+        const cy = s.y + s.h / 2;
+        const maxW = Math.min(isE ? (1 - ax) : ax, (2 * Math.min(cy, 1 - cy)) / k);
+        const w = clamp(isE ? (s.w + dnx) : (s.w - dnx), Math.min(minW, maxW), maxW);
+        const h = w * k;
+        return { x: isE ? ax : (ax - w), y: cy - h / 2, w, h };
+      }
+      if (handle === 's' || handle === 'n') {
+        const isS = handle === 's';
+        const cx = s.x + s.w / 2;
+        const ay = isS ? s.y : (s.y + s.h);
+        const maxH = Math.min(isS ? (1 - ay) : ay, 2 * Math.min(cx, 1 - cx) * k);
+        const minH = minW * k;
+        const h = clamp(isS ? (s.h + dny) : (s.h - dny), Math.min(minH, maxH), maxH);
+        const w = h / k;
+        return { x: cx - w / 2, y: isS ? ay : (ay - h), w, h };
+      }
+      return s;
+    }
+
+    function bindCanvasRoiInteraction(id) {
+      const cam = cams[id];
+      const canvas = els.camDom[id].canvas;
+
+      function getPt(e) {
+        const rect = canvas.getBoundingClientRect();
+        return {
+          px: (e.clientX - rect.left) * (canvas.width / Math.max(1, rect.width)),
+          py: (e.clientY - rect.top) * (canvas.height / Math.max(1, rect.height))
+        };
+      }
+
+      canvas.addEventListener('pointerdown', (e) => {
+        if (!cam.isRunning || !cam.viewTransform || !cam.roiNorm) return;
+        const { px, py } = getPt(e);
+        const handle = hitTestRoiHandle(cam, px, py, canvas.width);
+        if (!handle) return;
+        e.preventDefault();
+        try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+        cam.dragState = { pointerId: e.pointerId, handle, startPx: px, startPy: py, startRoi: { ...cam.roiNorm } };
+        cam.hoverHandle = handle;
+        canvas.style.cursor = cursorForHandle(handle);
+      });
+
+      canvas.addEventListener('pointermove', (e) => {
+        if (!cam.isRunning || !cam.viewTransform || !cam.roiNorm) return;
+        const { px, py } = getPt(e);
+        if (!cam.dragState) {
+          const h = hitTestRoiHandle(cam, px, py, canvas.width);
+          cam.hoverHandle = h;
+          canvas.style.cursor = cursorForHandle(h);
+          return;
+        }
+        if (e.pointerId !== cam.dragState.pointerId) return;
+        e.preventDefault();
+
+        const vt = cam.viewTransform;
+        const dnx = (px - cam.dragState.startPx) / Math.max(1, vt.drawW);
+        const dny = (py - cam.dragState.startPy) / Math.max(1, vt.drawH);
+        const s = cam.dragState.startRoi;
+        const handle = cam.dragState.handle;
+
+        if (handle === 'move') {
+          cam.roiNorm = { x: clamp(s.x + dnx, 0, 1 - s.w), y: clamp(s.y + dny, 0, 1 - s.h), w: s.w, h: s.h };
+        } else if (state.lockA4Aspect) {
+          cam.roiNorm = computeAspectLockedRoi(s, handle, dnx, dny, vt.tw, vt.th);
+        } else {
+          let l = s.x, t = s.y, r = s.x + s.w, b = s.y + s.h;
+          if (handle.includes('w')) l = clamp(l + dnx, 0, r - 0.10);
+          if (handle.includes('e')) r = clamp(r + dnx, l + 0.10, 1);
+          if (handle.includes('n')) t = clamp(t + dny, 0, b - 0.10);
+          if (handle.includes('s')) b = clamp(b + dny, t + 0.10, 1);
+          cam.roiNorm = { x: l, y: t, w: r - l, h: b - t };
+        }
+      });
+
+      function endDrag(e) {
+        if (!cam.dragState || (e && e.pointerId !== cam.dragState.pointerId)) return;
+        try { canvas.releasePointerCapture(cam.dragState.pointerId); } catch (_) {}
+        cam.dragState = null;
+        saveCalibrationToStorage();
+      }
+      canvas.addEventListener('pointerup', endDrag);
+      canvas.addEventListener('pointercancel', endDrag);
+      canvas.addEventListener('wheel', (e) => {
+        if (!cam.isRunning || !e.shiftKey) return;
+        e.preventDefault();
+        zoomCamBox(id, e.deltaY < 0 ? 1.06 : 0.94);
+      }, { passive: false });
+    }
+
+    // =========================================================================
+    // 3. 同名 USB 鏡頭「強制雙流同時霸佔」核心邏輯
+    // =========================================================================
+
+    function measureVideoFrameDifference(video1, video2) {
+      try {
+        if (!video1.videoWidth || !video2.videoWidth) return 999;
+        const w = 32, h = 24;
+        const c = document.createElement('canvas');
+        c.width = w; c.height = h;
+        const ctx = c.getContext('2d', { willReadFrequently: true });
+
+        ctx.drawImage(video1, 0, 0, w, h);
+        const d1 = ctx.getImageData(0, 0, w, h).data;
+        ctx.drawImage(video2, 0, 0, w, h);
+        const d2 = ctx.getImageData(0, 0, w, h).data;
+
+        let diffSum = 0;
+        const pixels = w * h;
+        for (let i = 0; i < d1.length; i += 4) {
+          diffSum += (Math.abs(d1[i] - d2[i]) + Math.abs(d1[i + 1] - d2[i + 1]) + Math.abs(d1[i + 2] - d2[i + 2])) / 3;
+        }
+        return diffSum / pixels;
+      } catch (_) {
+        return 999;
+      }
+    }
+
+    function attachStreamToCamSlot(id, stream, allDevices) {
+      const cam = cams[id];
+      const dom = els.camDom[id];
+
+      if (cam.stream && cam.stream !== stream) {
+        cam.stream.getTracks().forEach(t => t.stop());
+      }
+
+      cam.stream = stream;
+      cam.isRunning = true;
+
+      const track = stream.getVideoTracks()[0];
+      const settings = (track && track.getSettings) ? track.getSettings() : {};
+      cam.deviceId = settings.deviceId || '';
+      cam.groupId = settings.groupId || '';
+      cam.deviceIndex = allDevices.findIndex(d => d.deviceId && d.deviceId === cam.deviceId);
+
+      dom.video.srcObject = stream;
+      dom.placeholder.classList.add('hidden');
+      dom.resBadge.classList.remove('hidden');
+      dom.statusTag.textContent = '監測中';
+      dom.statusTag.className = 'text-[11px] font-bold text-emerald-400';
+
+      dom.btnToggle.textContent = `關閉鏡頭 ${id === 'A' ? '1' : '2'}`;
+      dom.btnToggle.className = 'px-3 py-1 rounded-xl text-xs font-bold bg-slate-700 hover:bg-slate-600 text-white transition shadow cursor-pointer';
+
+      dom.video.onloadedmetadata = () => {
+        const tagIdx = cam.deviceIndex >= 0 ? `節點#${cam.deviceIndex + 1}` : '預設節點';
+        const shortId = cam.deviceId ? cam.deviceId.slice(0, 5) : '無ID';
+        dom.resBadge.textContent = `${tagIdx} [ID:${shortId}] · ${dom.video.videoWidth}×${dom.video.videoHeight}`;
+      };
+    }
+
+    function renderCameraDropdowns(devices) {
+      state.cachedVideoDevices = devices;
+      const realDevs = devices.filter(d => Boolean(d.deviceId));
+      els.camDiagSummary.textContent = `系統偵測到 ${devices.length} 個視訊節點`;
+
+      ['A', 'B'].forEach((id, slotIdx) => {
+        const cam = cams[id];
+        const otherCam = cams[id === 'A' ? 'B' : 'A'];
+        const selectEl = els.camDom[id].select;
+        selectEl.innerHTML = '';
+
+        if (devices.length === 0) {
+          selectEl.innerHTML = '<option value="">找不到任何攝影機</option>';
+          return;
+        }
+        if (realDevs.length === 0) {
+          selectEl.innerHTML = `<option value="">未解鎖 ID (共 ${devices.length} 個鏡頭，請按強制雙開)</option>`;
+          return;
+        }
+
+        devices.forEach((dev, i) => {
+          const opt = document.createElement('option');
+          opt.value = dev.deviceId;
+          const idHead = dev.deviceId ? dev.deviceId.slice(0, 5) : 'none';
+          const grpHead = dev.groupId ? dev.groupId.slice(0, 4) : 'noGrp';
+          let status = '';
+          if (cam.isRunning && cam.deviceId === dev.deviceId) status = ' ★本視窗';
+          else if (otherCam.isRunning && otherCam.deviceId === dev.deviceId) status = ` (鏡${id === 'A' ? '2' : '1'}佔用中)`;
+
+          opt.textContent = `[#${i + 1}] ${dev.label || 'USB Camera'} (ID:${idHead}.. / G:${grpHead})${status}`;
+          selectEl.appendChild(opt);
+        });
+
+        if (cam.isRunning && cam.deviceId) {
+          selectEl.value = cam.deviceId;
+        } else if (devices[slotIdx]) {
+          selectEl.value = devices[slotIdx].deviceId;
+        }
+      });
+    }
+
+    async function forceOpenDualSameModelCameras() {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        showToast('瀏覽器不支援攝影機 API！', 'error');
+        return;
+      }
+
+      stopSingleCamera('A');
+      stopSingleCamera('B');
+      els.sameCamWarningBanner.classList.add('hidden');
+
+      const prof = RES_PROFILES[state.resProfile] || RES_PROFILES['480p'];
+      appendCommLog(`[雙鏡診斷] 開始強制雙開同名鏡頭（${state.resProfile} @ ${prof.fps}fps）...`, 'info');
+
+      try {
+        const streamA = await navigator.mediaDevices.getUserMedia({
+          video: { width: { ideal: prof.w }, height: { ideal: prof.h }, frameRate: { ideal: prof.fps, max: 20 } },
+          audio: false
+        });
+
+        const devices = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
+        const trackA = streamA.getVideoTracks()[0];
+        const setA = (trackA && trackA.getSettings) ? trackA.getSettings() : {};
+
+        attachStreamToCamSlot('A', streamA, devices);
+        await els.camDom.A.video.play();
+        appendCommLog(`[鏡頭 1] 已鎖定節點 ID=${(setA.deviceId || '').slice(0, 8)}...`, 'success');
+
+        if (devices.length < 2) {
+          renderCameraDropdowns(devices);
+          resizeCamCanvases();
+          ensureRenderLoopRunning();
+          syncActionButtonsDisabled();
+          showToast('目前只偵測到 1 隻鏡頭！請將第 2 隻 USB 鏡頭分插到電腦另一邊的 USB 埠。', 'error');
+          return;
+        }
+
+        const candidates = devices
+          .map((d, idx) => ({ dev: d, idx }))
+          .filter(item => item.dev.deviceId && item.dev.deviceId !== setA.deviceId)
+          .sort((a, b) => {
+            const aDiffGrp = (a.dev.groupId && a.dev.groupId !== setA.groupId) ? 0 : 1;
+            const bDiffGrp = (b.dev.groupId && b.dev.groupId !== setA.groupId) ? 0 : 1;
+            return aDiffGrp - bDiffGrp;
+          });
+
+        let openedStreamB = null;
+        let chosenIdx = -1;
+
+        for (const cand of candidates) {
+          try {
+            const testStream = await navigator.mediaDevices.getUserMedia({
+              video: {
+                deviceId: { exact: cand.dev.deviceId },
+                width: { ideal: prof.w },
+                height: { ideal: prof.h },
+                frameRate: { ideal: prof.fps, max: 20 }
+              },
+              audio: false
+            });
+
+            const trackB = testStream.getVideoTracks()[0];
+            const setB = (trackB && trackB.getSettings) ? trackB.getSettings() : {};
+            if (setB.deviceId && setA.deviceId && setB.deviceId === setA.deviceId) {
+              testStream.getTracks().forEach(t => t.stop());
+              continue;
+            }
+            openedStreamB = testStream;
+            chosenIdx = cand.idx;
+            break;
+          } catch (candErr) {
+            appendCommLog(`[鏡頭 2] 節點 #${cand.idx + 1} 無法開啟 (${candErr.name})`, 'warn');
+          }
+        }
+
+        if (!openedStreamB) {
+          renderCameraDropdowns(devices);
+          resizeCamCanvases();
+          ensureRenderLoopRunning();
+          syncActionButtonsDisabled();
+          els.sameCamWarningBanner.classList.remove('hidden');
+          showToast('第 2 隻同名鏡頭無法開啟！請改選上方 360p 並將兩隻鏡頭分插電腦左右不同邊 USB 埠。', 'error');
+          return;
+        }
+
+        attachStreamToCamSlot('B', openedStreamB, devices);
+        await els.camDom.B.video.play();
+        renderCameraDropdowns(devices);
+        resizeCamCanvases();
+        ensureRenderLoopRunning();
+        syncActionButtonsDisabled();
+
+        setTimeout(() => {
+          if (!cams.A.isRunning || !cams.B.isRunning) return;
+          const frameDiff = measureVideoFrameDifference(els.camDom.A.video, els.camDom.B.video);
+          if (frameDiff < 1.8) {
+            els.sameCamWarningBanner.classList.remove('hidden');
+            showToast('偵測到兩邊畫面極度相似，請用手遮住其中一隻鏡頭確認或按「換下一個鏡 ⏭」。', 'warning');
+          } else {
+            els.sameCamWarningBanner.classList.add('hidden');
+            showToast(`成功同時開啟兩隻獨立鏡頭（#${cams.A.deviceIndex + 1} 與 #${chosenIdx + 1}）！`, 'success');
+          }
+        }, 550);
+      } catch (err) {
+        appendCommLog(`[鏡頭錯誤] ${err.name}: ${err.message}`, 'error');
+        showToast(`開啟攝影機失敗：${err.message}`, 'error');
+      }
+    }
+
+    async function startSingleCamExact(id, exactDeviceId = '') {
+      const cam = cams[id];
+      const prof = RES_PROFILES[state.resProfile] || RES_PROFILES['480p'];
+
+      if (cam.stream) {
+        cam.stream.getTracks().forEach(t => t.stop());
+        cam.stream = null;
+      }
+
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            width: { ideal: prof.w },
+            height: { ideal: prof.h },
+            frameRate: { ideal: prof.fps, max: 20 },
+            ...(exactDeviceId ? { deviceId: { exact: exactDeviceId } } : {})
+          },
+          audio: false
+        });
+        const devices = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
+        attachStreamToCamSlot(id, stream, devices);
+        await els.camDom[id].video.play();
+        renderCameraDropdowns(devices);
+        resizeCamCanvases();
+        ensureRenderLoopRunning();
+        syncActionButtonsDisabled();
+      } catch (err) {
+        appendCommLog(`[鏡頭 ${id === 'A' ? '1' : '2'}] 啟動失敗 (${err.name})`, 'error');
+        showToast(`此鏡頭節點無法啟動 (${err.name})，請試下一個節點或改選 360p。`, 'error');
+        stopSingleCamera(id);
+      }
+    }
+
+    async function cycleToNextCameraNode(id) {
+      const devices = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput' && d.deviceId);
+      if (devices.length === 0) { await forceOpenDualSameModelCameras(); return; }
+      if (devices.length < 2) { showToast('目前只偵測到 1 個鏡頭節點！', 'warning'); return; }
+      const curIdx = devices.findIndex(d => d.deviceId === cams[id].deviceId);
+      const nextDev = devices[(curIdx + 1) % devices.length];
+      await startSingleCamExact(id, nextDev.deviceId);
+    }
+
+    function stopSingleCamera(id) {
+      const cam = cams[id], dom = els.camDom[id];
+      if (cam.stream) { cam.stream.getTracks().forEach(t => t.stop()); cam.stream = null; }
+      cam.isRunning = false; cam.deviceId = ''; cam.deviceIndex = -1; cam.dragState = null;
+      dom.video.srcObject = null;
+      dom.placeholder.classList.remove('hidden');
+      dom.resBadge.classList.add('hidden');
+      dom.statusTag.textContent = '未啟動';
+      dom.statusTag.className = 'text-[11px] font-semibold text-slate-400';
+
+      const btnColor = id === 'A' ? 'bg-teal-600 hover:bg-teal-500' : 'bg-sky-600 hover:bg-sky-500';
+      dom.btnToggle.textContent = `開啟鏡頭 ${id === 'A' ? '1' : '2'}`;
+      dom.btnToggle.className = `px-3 py-1 rounded-xl text-xs font-bold ${btnColor} text-white transition shadow cursor-pointer`;
+
+      dom.ctx.clearRect(0, 0, dom.canvas.width, dom.canvas.height);
+      dom.adaptiveCtx.clearRect(0, 0, dom.adaptiveCanvas.width, dom.adaptiveCanvas.height);
+      dom.avail.textContent = '--'; dom.used.textContent = '--'; dom.pct.textContent = '(--%)';
+      dom.statAvailTop.textContent = '--'; dom.judgeBadge.textContent = '待命';
+
+      if (state.cachedVideoDevices.length > 0) renderCameraDropdowns(state.cachedVideoDevices);
+      if (!anyCameraRunning()) {
+        cancelWorkflowCountdown();
+        if (state.rafId) { cancelAnimationFrame(state.rafId); state.rafId = null; }
+      }
+      syncActionButtonsDisabled();
+    }
+
+    async function swapStreamsDirectly() {
+      if (!cams.A.isRunning || !cams.B.isRunning) {
+        showToast('請先同時開啟鏡頭 1 與鏡頭 2 再對調。', 'warning');
+        return;
+      }
+      const sA = cams.A.stream, sB = cams.B.stream;
+      cams.A.stream = null; cams.B.stream = null;
+      attachStreamToCamSlot('A', sB, state.cachedVideoDevices);
+      attachStreamToCamSlot('B', sA, state.cachedVideoDevices);
+      await els.camDom.A.video.play();
+      await els.camDom.B.video.play();
+      renderCameraDropdowns(state.cachedVideoDevices);
+      showToast('已對調鏡頭 1 與鏡頭 2 畫面！', 'success');
+    }
+
+    function resizeCamCanvases() {
+      ['A', 'B'].forEach(id => {
+        const dom = els.camDom[id];
+        const rect = dom.container.getBoundingClientRect();
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const w = Math.max(280, Math.round(rect.width * dpr));
+        const h = Math.max(210, Math.round(rect.height * dpr));
+        if (dom.canvas.width !== w || dom.canvas.height !== h) {
+          dom.canvas.width = w; dom.canvas.height = h;
+        }
+      });
+    }
+
+    // =========================================================================
+    // 4. 影像二值化、即時分格與 Canvas 渲染
+    // =========================================================================
+
+    function applyBradleyRothThreshold(imageData, offsetPercent) {
+      const w = imageData.width, h = imageData.height, src = imageData.data, size = w * h;
+      const gray = new Uint8Array(size);
+      const integral = new Float64Array(size);
+
+      for (let y = 0; y < h; y++) {
+        let rowSum = 0;
+        const rowOffset = y * w;
+        for (let x = 0; x < w; x++) {
+          const idx = rowOffset + x;
+          const p = idx * 4;
+          const g = (0.299 * src[p] + 0.587 * src[p + 1] + 0.114 * src[p + 2]) | 0;
+          gray[idx] = g;
+          rowSum += g;
+          integral[idx] = (y === 0 ? 0 : integral[idx - w]) + rowSum;
+        }
+      }
+
+      const s = Math.max(9, Math.round(Math.min(w, h) / 10));
+      const halfS = (s >> 1);
+      const factor = 1.0 - (offsetPercent / 100);
+      const binaryData = new Uint8ClampedArray(src.length);
+      const isInkMask = new Uint8Array(size);
+
+      for (let y = 0; y < h; y++) {
+        const y1 = Math.max(0, y - halfS), y2 = Math.min(h - 1, y + halfS);
+        const rowOffset = y * w;
+        for (let x = 0; x < w; x++) {
+          const x1 = Math.max(0, x - halfS), x2 = Math.min(w - 1, x + halfS);
+          const count = (x2 - x1 + 1) * (y2 - y1 + 1);
+          const br = integral[y2 * w + x2];
+          const bl = x1 > 0 ? integral[y2 * w + (x1 - 1)] : 0;
+          const tr = y1 > 0 ? integral[(y1 - 1) * w + x2] : 0;
+          const tl = (x1 > 0 && y1 > 0) ? integral[(y1 - 1) * w + (x1 - 1)] : 0;
+          const sum = br - bl - tr + tl;
+
+          const idx = rowOffset + x;
+          const isInk = (gray[idx] * count < sum * factor) && (gray[idx] < 215);
+          isInkMask[idx] = isInk ? 1 : 0;
+          const out = isInk ? 15 : 255;
+          const p = idx * 4;
+          binaryData[p] = out; binaryData[p + 1] = out; binaryData[p + 2] = out; binaryData[p + 3] = 255;
+        }
+      }
+      return { binaryData, isInkMask };
+    }
+
+    function applySharpenFilter(imageData) {
+      const w = imageData.width, h = imageData.height, src = imageData.data;
+      const out = new Uint8ClampedArray(src);
+      for (let y = 1; y < h - 1; y++) {
+        for (let x = 1; x < w - 1; x++) {
+          const idx = (y * w + x) * 4;
+          const up = ((y - 1) * w + x) * 4, dn = ((y + 1) * w + x) * 4;
+          const lt = (y * w + (x - 1)) * 4, rt = (y * w + (x + 1)) * 4;
+          for (let c = 0; c < 3; c++) {
+            const val = 3.8 * src[idx + c] - 0.7 * (src[up + c] + src[dn + c] + src[lt + c] + src[rt + c]);
+            out[idx + c] = val < 0 ? 0 : (val > 255 ? 255 : val);
+          }
+          out[idx + 3] = 255;
+        }
+      }
+      return new ImageData(out, w, h);
+    }
+
+    function removeIsolatedNoise(binaryData, w, h) {
+      for (let y = 1; y < h - 1; y++) {
+        for (let x = 1; x < w - 1; x++) {
+          const idx = (y * w + x) * 4;
+          if (binaryData[idx] < 128) {
+            let darkNeighbors = 0;
+            for (let dy = -1; dy <= 1; dy++) {
+              for (let dx = -1; dx <= 1; dx++) {
+                if (dx === 0 && dy === 0) continue;
+                if (binaryData[((y + dy) * w + (x + dx)) * 4] < 128) darkNeighbors++;
+              }
+            }
+            if (darkNeighbors <= 1) {
+              binaryData[idx] = 255; binaryData[idx + 1] = 255; binaryData[idx + 2] = 255;
+            }
+          }
+        }
+      }
+    }
+
+    function renderCamTransformedFrame(cam, videoEl) {
+      const vw = videoEl.videoWidth, vh = videoEl.videoHeight;
+      if (!vw || !vh) return null;
+      const rot = cam.rotationDeg;
+      const swapped = (rot === 90 || rot === 270);
+      const tw = swapped ? vh : vw, th = swapped ? vw : vh;
+
+      if (cam.offTransformed.width !== tw || cam.offTransformed.height !== th) {
+        cam.offTransformed.width = tw; cam.offTransformed.height = th;
+      }
+      const ctx = cam.offTransformedCtx;
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.translate(tw / 2, th / 2);
+      if (cam.mirrorH) ctx.scale(-1, 1);
+      ctx.rotate((rot * Math.PI) / 180);
+      ctx.drawImage(videoEl, -vw / 2, -vh / 2, vw, vh);
+      ctx.restore();
+      return { tw, th };
+    }
+
+    function analyzeCamGridCells(id, roiRect) {
+      const cam = cams[id], dom = els.camDom[id];
+      const scale = 320 / Math.max(roiRect.w, roiRect.h);
+      const pw = Math.max(80, Math.round(roiRect.w * scale));
+      const ph = Math.max(80, Math.round(roiRect.h * scale));
+
+      if (cam.offRoiLow.width !== pw || cam.offRoiLow.height !== ph) {
+        cam.offRoiLow.width = pw; cam.offRoiLow.height = ph;
+        dom.adaptiveCanvas.width = pw; dom.adaptiveCanvas.height = ph;
+      }
+      cam.offRoiLowCtx.drawImage(cam.offTransformed, roiRect.x, roiRect.y, roiRect.w, roiRect.h, 0, 0, pw, ph);
+      const rawImg = cam.offRoiLowCtx.getImageData(0, 0, pw, ph);
+      const { binaryData, isInkMask } = applyBradleyRothThreshold(rawImg, state.adaptiveOffset);
+      dom.adaptiveCtx.putImageData(new ImageData(binaryData, pw, ph), 0, 0);
+
+      const rows = state.gridRows, cols = state.gridCols;
+      const cellW = pw / cols, cellH = ph / rows;
+      const padX = Math.max(1, Math.floor(cellW * 0.04)), padY = Math.max(1, Math.floor(cellH * 0.04));
+      const stats = [];
+      let usedCount = 0;
+
+      for (let r = 0; r < rows; r++) {
+        const yStart = Math.floor(r * cellH) + padY, yEnd = Math.min(ph, Math.floor((r + 1) * cellH) - padY);
+        for (let c = 0; c < cols; c++) {
+          const xStart = Math.floor(c * cellW) + padX, xEnd = Math.min(pw, Math.floor((c + 1) * cellW) - padX);
+          let ink = 0, tot = 0;
+          for (let y = yStart; y < yEnd; y++) {
+            const ro = y * pw;
+            for (let x = xStart; x < xEnd; x++) { tot++; if (isInkMask[ro + x]) ink++; }
+          }
+          const inkPercent = tot > 0 ? (ink / tot) * 100 : 0;
+          const isUsed = inkPercent >= state.cellThresholdPercent;
+          if (isUsed) usedCount++;
+          stats.push({ r, c, inkPercent, used: isUsed });
+        }
+      }
+
+      const totalCells = rows * cols;
+      cam.cellStats = stats;
+      cam.usedCellsCount = usedCount;
+      cam.availCellsCount = totalCells - usedCount;
+      cam.usedCellsPercent = (usedCount / totalCells) * 100;
+
+      dom.avail.textContent = cam.availCellsCount;
+      dom.used.textContent = cam.usedCellsCount;
+      dom.pct.textContent = `(${cam.usedCellsPercent.toFixed(0)}%)`;
+      dom.statAvailTop.textContent = cam.availCellsCount;
+
+      const ok = cam.usedCellsPercent <= state.maxUsagePercent;
+      dom.judgeBadge.textContent = ok ? '格數可用 ✓' : '已寫滿 ✗';
+      dom.judgeBadge.className = ok
+        ? 'px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
+        : 'px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-500/15 text-rose-300 border border-rose-500/30';
+    }
+
+    function drawSingleCamOverlay(id, tw, th, roi, now) {
+      const cam = cams[id], dom = els.camDom[id], ctx = dom.ctx;
+      const cw = dom.canvas.width, ch = dom.canvas.height;
+
+      ctx.fillStyle = '#020617';
+      ctx.fillRect(0, 0, cw, ch);
+
+      const scale = Math.min(cw / tw, ch / th);
+      const drawW = tw * scale, drawH = th * scale;
+      const offsetX = (cw - drawW) / 2, offsetY = (ch - drawH) / 2;
+      cam.viewTransform = { offsetX, offsetY, drawW, drawH, tw, th, scale };
+
+      ctx.drawImage(cam.offTransformed, 0, 0, tw, th, offsetX, offsetY, drawW, drawH);
+
+      const boxX = offsetX + roi.x * scale, boxY = offsetY + roi.y * scale;
+      const boxW = roi.w * scale, boxH = roi.h * scale;
+
+      ctx.save();
+      ctx.fillStyle = 'rgba(2, 6, 23, 0.56)';
+      ctx.beginPath();
+      ctx.rect(0, 0, cw, ch);
+      ctx.rect(boxX, boxY, boxW, boxH);
+      ctx.fill('evenodd');
+      ctx.restore();
+
+      const rows = state.gridRows, cols = state.gridCols;
+      const cellW = boxW / cols, cellH = boxH / rows;
+      const fs = Math.max(8, Math.min(cellW, cellH) * 0.22);
+
+      ctx.save();
+      for (const cell of cam.cellStats) {
+        const cx = boxX + cell.c * cellW, cy = boxY + cell.r * cellH;
+        ctx.fillStyle = cell.used ? 'rgba(244, 63, 94, 0.24)' : 'rgba(16, 185, 129, 0.13)';
+        ctx.strokeStyle = cell.used ? 'rgba(251, 113, 133, 0.90)' : 'rgba(52, 211, 153, 0.78)';
+        ctx.lineWidth = Math.max(1.2, cw * 0.002);
+        ctx.fillRect(cx, cy, cellW, cellH);
+        ctx.strokeRect(cx + 0.5, cy + 0.5, cellW - 1, cellH - 1);
+
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.shadowColor = 'rgba(0,0,0,0.85)'; ctx.shadowBlur = 3;
+        ctx.font = `800 ${Math.round(fs * 1.1)}px Inter, sans-serif`;
+        ctx.fillStyle = cell.used ? '#fda4af' : '#6ee7b7';
+        ctx.fillText(cell.used ? '✗' : '✓', cx + cellW / 2, cy + cellH / 2 - fs * 0.45);
+        ctx.font = `700 ${Math.round(fs * 0.76)}px Inter, monospace`;
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText(`${cell.inkPercent.toFixed(1)}%`, cx + cellW / 2, cy + cellH / 2 + fs * 0.55);
+      }
+      ctx.restore();
+
+      const accent = id === 'A' ? '#2dd4bf' : '#38bdf8';
+      ctx.save();
+      ctx.strokeStyle = cam.dragState ? '#facc15' : accent;
+      ctx.lineWidth = Math.max(2, cw * 0.003);
+      if (!cam.dragState) ctx.setLineDash([7, 5]);
+      ctx.strokeRect(boxX, boxY, boxW, boxH);
+      ctx.setLineDash([]);
+
+      const hs = Math.max(8, cw * 0.015);
+      const pts = [
+        { name: 'nw', x: boxX, y: boxY, c: true },
+        { name: 'ne', x: boxX + boxW, y: boxY, c: true },
+        { name: 'sw', x: boxX, y: boxY + boxH, c: true },
+        { name: 'se', x: boxX + boxW, y: boxY + boxH, c: true },
+        { name: 'n', x: boxX + boxW / 2, y: boxY, c: false },
+        { name: 's', x: boxX + boxW / 2, y: boxY + boxH, c: false },
+        { name: 'w', x: boxX, y: boxY + boxH / 2, c: false },
+        { name: 'e', x: boxX + boxW, y: boxY + boxH / 2, c: false }
+      ];
+      for (const p of pts) {
+        const act = (cam.dragState && cam.dragState.handle === p.name) || cam.hoverHandle === p.name;
+        const r = act ? hs * 0.78 : hs * (p.c ? 0.62 : 0.50);
+        ctx.beginPath();
+        if (p.c) ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+        else ctx.roundRect(p.x - r, p.y - r, r * 2, r * 2, 3);
+        ctx.fillStyle = act ? '#facc15' : '#ffffff';
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = act ? '#0f172a' : accent;
+        ctx.stroke();
+      }
+
+      if (state.isScanning) {
+        const beamY = boxY + ((Math.sin(now * 0.006) + 1) / 2) * boxH;
+        ctx.fillStyle = accent;
+        ctx.fillRect(boxX, beamY - 2, boxW, 4);
+      }
+      ctx.restore();
+    }
+
+    function ensureRenderLoopRunning() {
+      if (state.rafId) return;
+      function frame(now) {
+        if (!anyCameraRunning()) { state.rafId = null; return; }
+        ['A', 'B'].forEach(id => {
+          const cam = cams[id], dom = els.camDom[id];
+          if (!cam.isRunning || dom.video.readyState < 2) return;
+          const dims = renderCamTransformedFrame(cam, dom.video);
+          if (!dims) return;
+          const roi = computeCamRoiRect(cam, dims.tw, dims.th);
+          if (now - cam.lastProcessTime >= (cam.dragState ? 65 : 115)) {
+            cam.lastProcessTime = now;
+            analyzeCamGridCells(id, roi);
+          }
+          drawSingleCamOverlay(id, dims.tw, dims.th, roi, now);
+        });
+        state.rafId = requestAnimationFrame(frame);
+      }
+      state.rafId = requestAnimationFrame(frame);
+    }
+
+    // =========================================================================
+    // 5. OCR + 5 秒自動流程
+    // =========================================================================
+
+    function buildCamSmartRoiCanvases(id) {
+      const cam = cams[id], dom = els.camDom[id];
+      const dims = renderCamTransformedFrame(cam, dom.video);
+      if (!dims) throw new Error(`${cam.label} 畫面未就緒`);
+      const roi = computeCamRoiRect(cam, dims.tw, dims.th);
+      analyzeCamGridCells(id, roi);
+
+      const usedCells = cam.cellStats.filter(c => c.used);
+      let cropX = roi.x, cropY = roi.y, cropW = roi.w, cropH = roi.h;
+      if (usedCells.length > 0) {
+        let minR = state.gridRows, maxR = 0, minC = state.gridCols, maxC = 0;
+        for (const c of usedCells) {
+          if (c.r < minR) minR = c.r; if (c.r > maxR) maxR = c.r;
+          if (c.c < minC) minC = c.c; if (c.c > maxC) maxC = c.c;
+        }
+        const cellW = roi.w / state.gridCols, cellH = roi.h / state.gridRows;
+        const rx1 = Math.max(roi.x, Math.floor(roi.x + minC * cellW - cellW * 0.12));
+        const ry1 = Math.max(roi.y, Math.floor(roi.y + minR * cellH - cellH * 0.12));
+        const rx2 = Math.min(roi.x + roi.w, Math.ceil(roi.x + (maxC + 1) * cellW + cellW * 0.12));
+        const ry2 = Math.min(roi.y + roi.h, Math.ceil(roi.y + (maxR + 1) * cellH + cellH * 0.12));
+        cropX = rx1; cropY = ry1; cropW = Math.max(40, rx2 - rx1); cropH = Math.max(40, ry2 - ry1);
+      }
+
+      const colorCanvas = document.createElement('canvas');
+      colorCanvas.width = cropW; colorCanvas.height = cropH;
+      colorCanvas.getContext('2d').drawImage(cam.offTransformed, cropX, cropY, cropW, cropH, 0, 0, cropW, cropH);
+
+      const desiredScale = Math.min(2.2, 1600 / Math.max(cropW, cropH));
+      const upW = Math.max(100, Math.round(cropW * desiredScale));
+      const upH = Math.max(100, Math.round(cropH * desiredScale));
+
+      const workCanvas = document.createElement('canvas');
+      workCanvas.width = upW; workCanvas.height = upH;
+      const workCtx = workCanvas.getContext('2d', { willReadFrequently: true });
+      workCtx.drawImage(colorCanvas, 0, 0, cropW, cropH, 0, 0, upW, upH);
+
+      const sharpened = applySharpenFilter(workCtx.getImageData(0, 0, upW, upH));
+      const { binaryData } = applyBradleyRothThreshold(sharpened, Math.max(8, state.adaptiveOffset - 1));
+      removeIsolatedNoise(binaryData, upW, upH);
+      workCtx.putImageData(new ImageData(binaryData, upW, upH), 0, 0);
+
+      const border = 24;
+      const finalCanvas = document.createElement('canvas');
+      finalCanvas.width = upW + border * 2; finalCanvas.height = upH + border * 2;
+      const fCtx = finalCanvas.getContext('2d');
+      fCtx.fillStyle = '#ffffff';
+      fCtx.fillRect(0, 0, finalCanvas.width, finalCanvas.height);
+      fCtx.drawImage(workCanvas, border, border);
+
+      const prev = state.ocrMode === 'gemini' ? colorCanvas : finalCanvas;
+      dom.ocrCanvas.width = prev.width; dom.ocrCanvas.height = prev.height;
+      dom.ocrCanvas.getContext('2d').drawImage(prev, 0, 0);
+      dom.ocrCanvas.classList.remove('hidden');
+      dom.ocrPlaceholder.classList.add('hidden');
+
+      return {
+        id, label: cam.label, finalCanvas, colorCanvas,
+        usedCells: cam.usedCellsCount,
+        availCells: cam.availCellsCount,
+        usedPercent: Number(((cam.usedCellsCount / (state.gridRows * state.gridCols)) * 100).toFixed(1))
+      };
+    }
+
+    function normalizeForMatching(text) {
+      return String(text || '').replace(/\s+/g, '').toLowerCase().split('').map(ch => CHAR_NORMALIZE_MAP[ch] || ch).join('');
+    }
+
+    function analyzePrivacyContent(rawText) {
+      const norm = normalizeForMatching(rawText);
+      const matched = new Set(), tokens = new Set();
+      for (const kw of state.keywords) {
+        const nkw = normalizeForMatching(kw);
+        if (nkw && norm.includes(nkw)) { matched.add(kw); tokens.add(kw); }
+      }
+      if (state.useHkRegex) {
+        const hkids = rawText.match(/[A-Z]{1,2}\d{6}(?:\([0-9A]\))?/gi);
+        if (hkids) hkids.forEach(m => { matched.add(`HKID (${m.toUpperCase()})`); tokens.add(m); });
+        const phoneRe = /(?:^|[^\d])([235689]\d{3}[\s\-]?\d{4})(?:[^\d]|$)/g;
+        let pm;
+        while ((pm = phoneRe.exec(rawText)) !== null) { matched.add(`電話 (${pm[1]})`); tokens.add(pm[1]); }
+      }
+      return { matchedList: Array.from(matched), highlightTokens: Array.from(tokens) };
+    }
+
+    function buildHighlightedOcrHtml(rawText, tokens) {
+      if (!rawText || !rawText.trim()) return '<span class="text-slate-500">（空白／無文字）</span>';
+      let html = escapeHtml(rawText);
+      for (const t of tokens) {
+        if (!t || t.length < 2) continue;
+        const pat = new RegExp(t.split('').map(c => c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s*'), 'gi');
+        html = html.replace(pat, m => `<mark class="bg-rose-600/80 text-white font-bold px-1 rounded">${m}</mark>`);
+      }
+      return html;
+    }
+
+    function updateOcrProgress(txt, ratio) {
+      const pct = clamp(Math.round((ratio || 0) * 100), 0, 100);
+      els.ocrStatusLabel.textContent = txt;
+      els.ocrPercentLabel.textContent = `${pct}%`;
+      els.ocrProgressBar.style.width = `${pct}%`;
+    }
+
+    async function runSinglePageOcr(snap, stepLabel) {
+      if (snap.usedCells === 0) return { text: '', engineLabel: '空白頁跳過 OCR', aiExtraMatches: [] };
+      if (state.ocrMode === 'gemini') {
+        const apiKey = els.geminiApiKeyInput.value.trim();
+        if (!apiKey) throw new Error('請填入 Gemini API Key 或切換回本機強化模式');
+        updateOcrProgress(`Gemini AI 辨識 ${stepLabel}...`, 0.5);
+        const b64 = snap.colorCanvas.toDataURL('image/jpeg', 0.9).split(',')[1];
+        const prompt = `閱讀圖片所有文字並檢查是否包含私隱字眼：${state.keywords.join('、')}、HKID、電話、銀行帳號。只回傳 JSON：{"text":"文字","matchedKeywords":[]}`;
+        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: 'image/jpeg', data: b64 } }] }],
+            generationConfig: { temperature: 0.1, responseMimeType: 'application/json' }
+          })
+        });
+        if (!res.ok) throw new Error(`Gemini API 錯誤 (${res.status})`);
+        const json = await res.json();
+        let parsed = { text: '', matchedKeywords: [] };
+        try { parsed = JSON.parse((json?.candidates?.[0]?.content?.parts?.[0]?.text || '{}').replace(/```json|```/g, '').trim()); } catch (_) {}
+        return { text: (parsed.text || '').trim(), engineLabel: 'Gemini 2.5 Flash', aiExtraMatches: parsed.matchedKeywords || [] };
+      } else {
+        if (!state.tesseractWorker) {
+          updateOcrProgress('載入繁中+英文 OCR 引擎...', 0.15);
+          const w = await Tesseract.createWorker('chi_tra+eng', 1);
+          await w.setParameters({ tessedit_pageseg_mode: '6' });
+          state.tesseractWorker = w;
+        }
+        updateOcrProgress(`正在辨識 ${stepLabel}...`, 0.5);
+        const { data } = await state.tesseractWorker.recognize(snap.finalCanvas);
+        return { text: (data?.text || '').trim(), engineLabel: 'Tesseract v5', aiExtraMatches: [] };
+      }
+    }
+
+    function cancelWorkflowCountdown() {
+      if (state.countdownTimerId) { clearInterval(state.countdownTimerId); state.countdownTimerId = null; }
+      state.isCountingDown = false;
+      els.countdownOverlay.classList.add('hidden');
+      els.workflowIcon.classList.remove('hidden');
+      els.workflowSpinner.classList.add('hidden');
+      els.btnWorkflowText.textContent = '傳送 "1" ➔ 5秒後雙面辨認 (傳送 2 / 3)';
+      syncActionButtonsDisabled();
+    }
+
+    async function handleAutoWorkflow() {
+      if (!anyCameraRunning() || state.isScanning || state.isCountingDown) return;
+
+      if (anyMicrobitConnected()) {
+        const res = await sendToMicrobit('1');
+        showToast(`已經 [${res.channels.join('+')}] 傳送 "1"，5 秒後開始雙面辨認...`, 'info');
+      } else {
+        appendCommLog('[模擬] 傳送 "1\\n" (USB 與 藍牙均未連接，5 秒後繼續辨識)', 'warn');
+        showToast('尚未連接 USB 或 藍牙（模擬傳送 "1"），5 秒後開始辨識...', 'warning');
+      }
+
+      state.isCountingDown = true;
+      syncActionButtonsDisabled();
+      els.workflowIcon.classList.add('hidden');
+      els.workflowSpinner.classList.remove('hidden');
+
+      let rem = 5;
+      els.countdownNumber.textContent = String(rem);
+      els.countdownOverlay.classList.remove('hidden');
+      els.btnWorkflowText.textContent = `已傳送 "1" · ${rem} 秒後辨認...`;
+
+      state.countdownTimerId = setInterval(() => {
+        rem -= 1;
+        if (rem > 0) {
+          els.countdownNumber.textContent = String(rem);
+          els.btnWorkflowText.textContent = `已傳送 "1" · ${rem} 秒後辨認...`;
+        } else {
+          cancelWorkflowCountdown();
+          handleDualPageScan({ forceSendResult: true });
+        }
+      }, 1000);
+    }
+
+    async function handleDualPageScan(options = {}) {
+      const { forceSendResult = false } = options;
+      const activeIds = ['A', 'B'].filter(id => cams[id].isRunning);
+      if (activeIds.length === 0 || state.isScanning || state.isCountingDown) return;
+
+      state.isScanning = true;
+      syncActionButtonsDisabled();
+      els.scanIcon.classList.add('hidden');
+      els.scanSpinner.classList.remove('hidden');
+      els.ocrProgressWrapper.classList.remove('hidden');
+
+      try {
+        updateOcrProgress('同步擷取雙鏡頭 A4 框影像...', 0.2);
+        const snaps = {};
+        for (const id of activeIds) snaps[id] = buildCamSmartRoiCanvases(id);
+
+        const totalCells = state.gridRows * state.gridCols;
+        const pageResults = [];
+        const combinedPriv = [];
+        let eng = '';
+
+        for (const id of activeIds) {
+          const snap = snaps[id];
+          const ocrRes = await runSinglePageOcr(snap, snap.label);
+          if (ocrRes.engineLabel) eng = ocrRes.engineLabel;
+
+          const lp = analyzePrivacyContent(ocrRes.text);
+          const matched = Array.from(new Set([...lp.matchedList, ...ocrRes.aiExtraMatches])).filter(Boolean);
+          const hl = Array.from(new Set([...lp.highlightTokens, ...ocrRes.aiExtraMatches]));
+          els.camDom[id].ocrOutputText.innerHTML = buildHighlightedOcrHtml(ocrRes.text, hl);
+
+          const hasPrivacy = matched.length > 0;
+          const isOverLimit = snap.usedPercent > state.maxUsagePercent;
+          const isPageUsable = !isOverLimit && !hasPrivacy;
+          matched.forEach(m => combinedPriv.push(`${id === 'A' ? '第1頁' : '第2頁'}: ${m}`));
+
+          pageResults.push({
+            id, label: snap.label, usedCells: snap.usedCells, availCells: snap.availCells,
+            totalCells, usedPercent: snap.usedPercent, hasPrivacy, pageMatched: matched, isPageUsable
+          });
+        }
+
+        els.ocrEngineBadge.textContent = eng;
+        els.ocrEngineBadge.classList.remove('hidden');
+
+        const anyPriv = combinedPriv.length > 0;
+        if (anyPriv) {
+          els.matchedKeywordsSection.classList.remove('hidden');
+          els.matchedKeywordsList.innerHTML = combinedPriv.map(i => `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-500/20 text-rose-300 border border-rose-500/40">🔒 ${escapeHtml(i)}</span>`).join('');
+          els.statPrivacyStatus.textContent = '⚠️ 發現私隱';
+          els.statPrivacyStatus.className = 'text-xs sm:text-sm font-extrabold text-rose-400 mt-1.5';
+        } else {
+          els.matchedKeywordsSection.classList.add('hidden');
+          els.statPrivacyStatus.textContent = '✅ 無私隱';
+          els.statPrivacyStatus.className = 'text-xs sm:text-sm font-extrabold text-emerald-400 mt-1.5';
+        }
+
+        const usablePages = pageResults.filter(p => p.isPageUsable);
+        const isReusable = state.strictWholeSheetPrivacy ? (usablePages.length >= 1 && !anyPriv) : (usablePages.length >= 1);
+        const signal = isReusable ? '2' : '3';
+
+        // 組裝 9 欄 Google Sheet 紀錄（含最後判別：單面 / 雙面 / 不能再用）
+        const gsRecord = buildGoogleSheetRecord(pageResults, isReusable);
+
+        let sendRes = { ok: false, channels: [] };
+        if ((forceSendResult || state.autoSend) && anyMicrobitConnected()) {
+          sendRes = await sendToMicrobit(signal);
+        } else if (!anyMicrobitConnected()) {
+          appendCommLog(`[模擬] 判定訊號 "${signal}\\n" (${gsRecord.finalCategory}) — USB 與 藍牙均未連接`, 'warn');
+        }
+
+        // 自動傳送結果至 Google Sheet
+        let gsRes = { ok: false, reason: 'disabled' };
+        if (els.chkAutoSendGs.checked) {
+          updateOcrProgress('正在上傳檢測結果至 Google Sheet...', 0.92);
+          gsRes = await sendRecordToGoogleSheet(gsRecord, { isTest: false });
+        } else {
+          state.gsHistoryRows.push(gsRecord);
+          els.gsLocalCount.textContent = String(state.gsHistoryRows.length);
+        }
+
+        els.resultCard.className = isReusable
+          ? 'bg-emerald-950/50 rounded-2xl border-2 border-emerald-500 p-4 sm:p-5 shadow-lg'
+          : 'bg-rose-950/50 rounded-2xl border-2 border-rose-500 p-4 sm:p-5 shadow-lg';
+        els.resultHeadline.className = `text-lg sm:text-xl font-extrabold ${isReusable ? 'text-emerald-300' : 'text-rose-300'}`;
+        els.resultHeadline.textContent = isReusable
+          ? `✅ ${gsRecord.finalCategory}可用（傳送 "2"）`
+          : `❌ ${gsRecord.finalCategory}（傳送 "3"）`;
+        els.resultBadgeIcon.textContent = isReusable ? '♻️' : '🚫';
+
+        const gsStatusLine = gsRes.ok
+          ? `<div class="mt-1 text-xs font-mono text-emerald-300">📊 Google Sheet：已自動寫入${gsRes.rowNumber ? `（第 ${gsRes.rowNumber} 行）` : ''} [${escapeHtml(gsRecord.className)} / #${escapeHtml(gsRecord.studentNo)} / ${escapeHtml(gsRecord.finalCategory)}]</div>`
+          : `<div class="mt-1 text-xs font-mono text-amber-300">📊 Google Sheet：${els.gsWebhookUrlInput.value.trim() ? '上傳失敗（已存本機 CSV）' : '待貼上 Apps Script 網址（已存本機 CSV）'}</div>`;
+
+        els.resultDetails.innerHTML = `
+          <div class="mb-1.5 text-xs font-bold text-white">最終分類：<span class="px-2 py-0.5 rounded ${isReusable ? 'bg-emerald-500/25 text-emerald-300' : 'bg-rose-500/25 text-rose-300'}">${escapeHtml(gsRecord.finalCategory)}</span></div>
+          <ul class="space-y-1 text-xs text-slate-300">
+            ${pageResults.map(p => `<li><strong>${escapeHtml(p.label)}</strong>：可用 ${p.availCells}/${p.totalCells} 格 (已用 ${p.usedPercent.toFixed(1)}%) → <strong class="${p.isPageUsable ? 'text-emerald-400' : 'text-rose-400'}">${p.isPageUsable ? '可用' : '不可用'}</strong></li>`).join('')}
+          </ul>
+          <div class="mt-2 text-xs font-mono ${sendRes.ok ? 'text-teal-300' : 'text-amber-300'}">
+            ${sendRes.ok ? `🔌 micro:bit：已透過 [${sendRes.channels.join(' + ')}] 傳送 "${signal}\\n"` : `🔌 micro:bit：判定訊號 "${signal}\\n" (未連接裝置)`}
+          </div>
+          ${gsStatusLine}
+        `;
+        updateOcrProgress('雙面檢測及記錄完成！', 1);
+      } catch (err) {
+        showToast(`檢測失敗：${err.message}`, 'error');
+      } finally {
+        state.isScanning = false;
+        syncActionButtonsDisabled();
+        els.scanIcon.classList.remove('hidden');
+        els.scanSpinner.classList.add('hidden');
+        setTimeout(() => { if (!state.isScanning) els.ocrProgressWrapper.classList.add('hidden'); }, 1400);
+      }
+    }
+
+    // =========================================================================
+    // 6. UI 綁定與初始化
+    // =========================================================================
+
+    function updateGridConfig(r, c) {
+      state.gridRows = clamp(r, 2, 8); state.gridCols = clamp(c, 2, 8);
+      els.customRowsInput.value = state.gridRows; els.customColsInput.value = state.gridCols;
+      const tot = state.gridRows * state.gridCols;
+      els.customGridTotalLabel.textContent = `= ${tot} 格`;
+      els.statTotalLabels.forEach(el => { el.textContent = `/${tot}`; });
+      const minAvail = tot - Math.floor((tot * state.maxUsagePercent) / 100);
+      els.maxUsageCellHint.textContent = `單頁剩餘可用 ≥ ${minAvail} 格視為可用；一頁或兩頁可用即傳送 "2"。`;
+    }
+
+    function renderKeywordTags() {
+      els.keywordTagsContainer.innerHTML = '';
+      state.keywords.forEach((kw, idx) => {
+        const tag = document.createElement('span');
+        tag.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] bg-slate-800 text-slate-200 border border-slate-700';
+        tag.innerHTML = `<span>${escapeHtml(kw)}</span><button type="button" data-idx="${idx}" class="text-slate-400 hover:text-rose-400 font-bold ml-0.5 cursor-pointer">×</button>`;
+        els.keywordTagsContainer.appendChild(tag);
+      });
+    }
+
+    function bindCamSlotEvents(id) {
+      const cam = cams[id], dom = els.camDom[id], otherId = id === 'A' ? 'B' : 'A';
+      dom.btnToggle.addEventListener('click', () => {
+        if (cam.isRunning) stopSingleCamera(id);
+        else startSingleCamExact(id, dom.select.value);
+      });
+      dom.btnNextCam.addEventListener('click', () => cycleToNextCameraNode(id));
+      dom.select.addEventListener('change', () => {
+        if (dom.select.value) startSingleCamExact(id, dom.select.value);
+      });
+      dom.btnRotate.addEventListener('click', () => {
+        cam.rotationDeg = (cam.rotationDeg + 90) % 360;
+        dom.rotateLabel.textContent = `${cam.rotationDeg}°`;
+        resetCamBox(id);
+      });
+      dom.btnMirror.addEventListener('click', () => {
+        cam.mirrorH = !cam.mirrorH;
+        dom.mirrorLabel.textContent = cam.mirrorH ? '開' : '關';
+        saveCalibrationToStorage();
+      });
+      dom.btnZoomIn.addEventListener('click', () => zoomCamBox(id, 1.08));
+      dom.btnZoomOut.addEventListener('click', () => zoomCamBox(id, 0.92));
+      dom.btnResetBox.addEventListener('click', () => resetCamBox(id));
+      dom.btnCopyBox.addEventListener('click', () => {
+        cams[otherId].roiNorm = { ...ensureCamRoiNorm(cam, 640, 480) };
+        saveCalibrationToStorage();
+        showToast('已複製 A4 框位置！', 'success');
+      });
+      bindCanvasRoiInteraction(id);
+    }
+
+    window.addEventListener('DOMContentLoaded', async () => {
+      if (window.location.protocol === 'file:') {
+        els.fileProtocolBanner.classList.remove('hidden');
+        appendCommLog('[警告] 目前以 file:/// 開啟，Chrome 會限制藍牙與同名雙鏡頭 ID，建議改用 http://localhost 開啟！', 'warn');
+      }
+
+      const missingApis = [];
+      if (!('serial' in navigator)) missingApis.push('Web Serial (USB)');
+      if (!('bluetooth' in navigator)) missingApis.push('Web Bluetooth (藍牙)');
+      if (missingApis.length > 0) {
+        els.apiUnsupportedBanner.classList.remove('hidden');
+        els.apiUnsupportedText.textContent = `⚠️ 此瀏覽器環境暫未啟用：${missingApis.join(' 及 ')}。請使用桌面版 Chrome 或 Edge 並以 http://localhost 或 HTTPS 開啟。`;
+      }
+
+      loadCalibrationFromStorage();
+      loadGsConfigFromStorage();
+      setInterval(updateGsLiveClock, 1000);
+
+      els.gsClassInput.addEventListener('input', saveGsConfigToStorage);
+      els.gsStudentNoInput.addEventListener('input', saveGsConfigToStorage);
+      els.gsWebhookUrlInput.addEventListener('input', saveGsConfigToStorage);
+      els.chkAutoSendGs.addEventListener('change', saveGsConfigToStorage);
+
+      els.btnTestGsUpload.addEventListener('click', async () => {
+        const { dateStr, timeStr } = formatChineseDateAnd24hTime(new Date());
+        const p1 = cams.A.isRunning
+          ? { isPageUsable: cams.A.usedCellsPercent <= state.maxUsagePercent, usedPercent: cams.A.usedCellsPercent }
+          : { isPageUsable: true, usedPercent: 0.0 };
+        const p2 = cams.B.isRunning
+          ? { isPageUsable: cams.B.usedCellsPercent <= state.maxUsagePercent, usedPercent: cams.B.usedCellsPercent }
+          : { isPageUsable: false, usedPercent: 62.5 };
+        const anyUsable = p1.isPageUsable || p2.isPageUsable;
+        const bothUsable = p1.isPageUsable && p2.isPageUsable;
+
+        const sampleRecord = {
+          spreadsheetId: TARGET_GSHEET_ID,
+          className: (els.gsClassInput.value || '').trim() || '5A',
+          studentNo: (els.gsStudentNoInput.value || '').trim() || '4',
+          date: dateStr,
+          time: timeStr,
+          page1Status: p1.isPageUsable ? '可用' : '不可用',
+          page1Percent: `${p1.usedPercent.toFixed(1)}%`,
+          page2Status: p2.isPageUsable ? '可用' : '不可用',
+          page2Percent: `${p2.usedPercent.toFixed(1)}%`,
+          finalCategory: !anyUsable ? '不能再用' : (bothUsable ? '雙面' : '單面')
+        };
+        await sendRecordToGoogleSheet(sampleRecord, { isTest: true });
+      });
+
+      els.btnExportCsv.addEventListener('click', exportLocalGsHistoryCsv);
+
+      els.btnScrollToGsGuide.addEventListener('click', () => {
+        els.gsTutorialContent.classList.remove('hidden');
+        els.btnToggleGsTutorial.setAttribute('aria-expanded', 'true');
+        els.gsTutorialChevron.style.transform = 'rotate(180deg)';
+        els.gsTutorialSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+
+      els.btnToggleGsTutorial.addEventListener('click', () => {
+        const hidden = els.gsTutorialContent.classList.toggle('hidden');
+        els.btnToggleGsTutorial.setAttribute('aria-expanded', String(!hidden));
+        els.gsTutorialChevron.style.transform = hidden ? 'rotate(0deg)' : 'rotate(180deg)';
+      });
+
+      els.btnCopyGsScript.addEventListener('click', () => {
+        const ta = document.createElement('textarea');
+        ta.value = els.gsScriptSnippet.textContent;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand('copy'); showToast('已複製 Google Apps Script 程式碼！請貼到試算表的 Apps Script 並部署。', 'success'); }
+        catch { showToast('複製失敗，請手動選取複製。', 'error'); }
+        document.body.removeChild(ta);
+      });
+      bindCamSlotEvents('A');
+      bindCamSlotEvents('B');
+
+      els.btnForceDualSameModel.addEventListener('click', forceOpenDualSameModelCameras);
+      els.btnRetryForceDual.addEventListener('click', forceOpenDualSameModelCameras);
+      els.btnSwapCams.addEventListener('click', swapStreamsDirectly);
+
+      els.btnRefreshDevices.addEventListener('click', async () => {
+        const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
+        renderCameraDropdowns(devs);
+        showToast(`已重新掃描：共 ${devs.length} 個視訊節點`, 'info');
+      });
+
+      els.resSelect.addEventListener('change', async () => {
+        state.resProfile = els.resSelect.value;
+        if (anyCameraRunning()) await forceOpenDualSameModelCameras();
+      });
+
+      els.btnPortrait.addEventListener('click', () => {
+        state.orientation = 'portrait';
+        els.btnPortrait.className = 'px-2.5 py-1 rounded-lg bg-teal-600 text-white shadow transition cursor-pointer';
+        els.btnLandscape.className = 'px-2.5 py-1 rounded-lg text-slate-400 hover:text-white transition cursor-pointer';
+        resetCamBox('A'); resetCamBox('B');
+      });
+      els.btnLandscape.addEventListener('click', () => {
+        state.orientation = 'landscape';
+        els.btnLandscape.className = 'px-2.5 py-1 rounded-lg bg-teal-600 text-white shadow transition cursor-pointer';
+        els.btnPortrait.className = 'px-2.5 py-1 rounded-lg text-slate-400 hover:text-white transition cursor-pointer';
+        resetCamBox('A'); resetCamBox('B');
+      });
+
+      els.btnToggleAspectLock.addEventListener('click', () => {
+        state.lockA4Aspect = !state.lockA4Aspect;
+        els.aspectLockLabel.textContent = state.lockA4Aspect ? '鎖定 A4' : '自由長闊';
+        saveCalibrationToStorage();
+      });
+      els.btnResetBothBoxes.addEventListener('click', () => { resetCamBox('A'); resetCamBox('B'); });
+
+      // 綁定 USB Serial 與 藍牙 BLE 雙模連接按鈕
+      els.btnConnectSerial.addEventListener('click', toggleSerialConnection);
+      els.btnPanelSerial.addEventListener('click', toggleSerialConnection);
+      els.btnConnectBle.addEventListener('click', toggleBleConnection);
+      els.btnPanelBle.addEventListener('click', toggleBleConnection);
+
+      els.chkAutoSend.addEventListener('change', e => { state.autoSend = e.target.checked; });
+      els.chkStrictWholeSheetPrivacy.addEventListener('change', e => { state.strictWholeSheetPrivacy = e.target.checked; });
+
+      els.btnTestSend1.addEventListener('click', async () => {
+        const r = await sendToMicrobit('1');
+        if (r.ok) showToast(`已經 [${r.channels.join('+')}] 傳送 "1\\n"`, 'info');
+      });
+      els.btnTestSend2.addEventListener('click', async () => {
+        const r = await sendToMicrobit('2');
+        if (r.ok) showToast(`已經 [${r.channels.join('+')}] 傳送 "2\\n" (可用)`, 'success');
+      });
+      els.btnTestSend3.addEventListener('click', async () => {
+        const r = await sendToMicrobit('3');
+        if (r.ok) showToast(`已經 [${r.channels.join('+')}] 傳送 "3\\n" (不可用)`, 'warning');
+      });
+      els.btnClearLog.addEventListener('click', () => { els.commLogBox.innerHTML = ''; });
+
+      els.gridPresetBtns.forEach(b => b.addEventListener('click', () => {
+        const [r, c] = b.dataset.grid.split('x').map(Number);
+        updateGridConfig(r, c);
+      }));
+      els.customRowsInput.addEventListener('change', () => updateGridConfig(Number(els.customRowsInput.value) || 4, state.gridCols));
+      els.customColsInput.addEventListener('change', () => updateGridConfig(state.gridRows, Number(els.customColsInput.value) || 4));
+      els.cellThresholdSlider.addEventListener('input', e => {
+        state.cellThresholdPercent = parseFloat(e.target.value);
+        els.cellThresholdVal.textContent = state.cellThresholdPercent.toFixed(1);
+      });
+      els.adaptiveOffsetSlider.addEventListener('input', e => {
+        state.adaptiveOffset = parseInt(e.target.value, 10);
+        els.adaptiveOffsetVal.textContent = state.adaptiveOffset;
+      });
+      els.maxUsageSlider.addEventListener('input', e => {
+        state.maxUsagePercent = parseInt(e.target.value, 10);
+        els.maxUsageVal.textContent = state.maxUsagePercent;
+        updateGridConfig(state.gridRows, state.gridCols);
+      });
+
+      els.btnModeLocal.addEventListener('click', () => {
+        state.ocrMode = 'local';
+        els.btnModeLocal.className = 'px-2.5 py-1 rounded-lg bg-teal-600 text-white transition cursor-pointer';
+        els.btnModeGemini.className = 'px-2.5 py-1 rounded-lg text-slate-400 hover:text-white transition cursor-pointer';
+        els.modeGeminiBox.classList.add('hidden');
+      });
+      els.btnModeGemini.addEventListener('click', () => {
+        state.ocrMode = 'gemini';
+        els.btnModeGemini.className = 'px-2.5 py-1 rounded-lg bg-indigo-600 text-white transition cursor-pointer';
+        els.btnModeLocal.className = 'px-2.5 py-1 rounded-lg text-slate-400 hover:text-white transition cursor-pointer';
+        els.modeGeminiBox.classList.remove('hidden');
+      });
+      els.chkHkRegex.addEventListener('change', e => { state.useHkRegex = e.target.checked; });
+
+      els.btnAddKeyword.addEventListener('click', () => {
+        const v = els.newKeywordInput.value.trim();
+        if (v && !state.keywords.includes(v)) { state.keywords.push(v); renderKeywordTags(); }
+        els.newKeywordInput.value = '';
+      });
+      els.keywordTagsContainer.addEventListener('click', e => {
+        const btn = e.target.closest('button[data-idx]');
+        if (btn) { state.keywords.splice(Number(btn.dataset.idx), 1); renderKeywordTags(); }
+      });
+      els.btnResetKeywords.addEventListener('click', () => { state.keywords = [...DEFAULT_KEYWORDS]; renderKeywordTags(); });
+
+      els.btnAutoWorkflow.addEventListener('click', handleAutoWorkflow);
+      els.btnScanPaper.addEventListener('click', () => handleDualPageScan({ forceSendResult: false }));
+
+      els.btnToggleTutorial.addEventListener('click', () => {
+        const hidden = els.tutorialContent.classList.toggle('hidden');
+        els.btnToggleTutorial.setAttribute('aria-expanded', String(!hidden));
+        els.tutorialChevron.style.transform = hidden ? 'rotate(0deg)' : 'rotate(180deg)';
+      });
+      els.btnCopyMakeCode.addEventListener('click', () => {
+        const ta = document.createElement('textarea');
+        ta.value = els.makeCodeSnippet.textContent;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand('copy'); showToast('已複製 MakeCode 二合一程式碼！', 'success'); }
+        catch { showToast('複製失敗，請手動複製。', 'error'); }
+        document.body.removeChild(ta);
+      });
+
+      window.addEventListener('resize', resizeCamCanvases);
+
+      renderKeywordTags();
+      updateGridConfig(4, 4);
+      resizeCamCanvases();
+      if (navigator.mediaDevices?.enumerateDevices) {
+        const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
+        renderCameraDropdowns(devs);
+      }
+    });
+  </script>
+</body>
+</html>
